@@ -1,6 +1,18 @@
 # Lap estimation experiments
 
-> 53.5 logged minutes across 39 recordings; 25 are long enough for recurrence evidence (15 from 2026, 10 from 2023). Eight methods rank seven top-ranked recordings for labeling. Eight 2023 driving runs trace one course, so laps recur across recordings (median aligned lap 86.6 s); a null-calibrated detector finds no lap recurrence inside any recording. No lap is checked against timing truth.
+> 53.5 logged minutes across 39 recordings; 25 are long enough for recurrence evidence (15 from 2026, 10 from 2023). Eight methods rank seven top-ranked recordings for labeling. Eight 2023 driving runs trace one course, so laps recur across recordings (67.5 to 88.8 s from launch to finish braking); a null-calibrated detector finds no lap recurrence inside any recording. No lap is checked against timing truth.
+
+## What the telemetry says about the cars
+
+Five findings held up after correction for all 22 questions asked. Read [reports/insights.md](reports/insights.md) for evidence, process and limits.
+
+1. **Braking starves the 2023 engine of oil:** 1.9 bar lost per g, in 8 of 8 runs. Cornering shows no loss.
+2. **It happens at the same places every run:** about 9% of the course holds 34% of the loss.
+3. **Runs lose time where the driver coasts:** 10 points more coasting goes with a 7% slower sector.
+4. **The 2 V battery dips are gear shifts:** 79 of 79 match a button press.
+5. **EV fault 4 is a high-current trip:** 11 of 30 pulls reaching 300 A tripped, against 0 of 79 below.
+
+![Oil pressure](reports/figures/insight-oil-pressure.png)
 
 ## Lap findings
 
@@ -12,7 +24,7 @@ Fusion ranks four of 15 evidence-covered recordings for review, about the top th
 
 ### 2023
 
-Fusion ranks three of 10 evidence-covered recordings for review, again about the top third by construction. Five of eight non-control recordings share a period near 45 s and two more sit near half of it, a likely harmonic, but the calibrated yaw-rate test confirms it in none of eight driving recordings. Eight driving runs segmented from seven recordings trace the same heading profile: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null that peaks at 0.47, and all 28 pairs beat the null. Each recording holds one run (two in the longest), so the lap is the run. Aligned lap times span 80.1–108.5 s, median 86.6 s. Held-out DTW reaches 70% (bootstrap 50–90%, 20 pairs from two recordings), which still includes chance, and elapsed time is inferred at 20 Hz. No 2023 lap is checked against timing truth.
+Fusion ranks three of 10 evidence-covered recordings for review, again about the top third by construction. Five of eight non-control recordings share a period near 45 s and two more sit near half of it, a likely harmonic, but the calibrated yaw-rate test confirms it in none of eight driving recordings. Eight driving runs segmented from seven recordings trace the same heading profile: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null that peaks at 0.47, and all 28 pairs beat the null. Each recording holds one run (two in the longest), so the lap is the run. Launch to finish braking takes 67.5 to 88.8 s; the aligned spans of 80.1–108.5 s include cool-down. Held-out DTW reaches 70% (bootstrap 50–90%, 20 pairs from two recordings), which still includes chance, and elapsed time is inferred at 20 Hz. No 2023 lap is checked against timing truth.
 
 ![2023 course runs](reports/figures/2023-course-runs.png)
 
@@ -53,7 +65,7 @@ Start with [reports/README.md](reports/README.md) for visual summaries, then [re
 ## Architecture
 
 ```text
-2023/*.csv                    Drive Day 7_18/**/*.csv
+2023_drive_data/*.csv         2026_drive_data/**/*.csv
     │                                  │
     └──────────────┬───────────────────┘
                    ▼
@@ -79,8 +91,8 @@ Start with [reports/README.md](reports/README.md) for visual summaries, then [re
 ## Project structure
 
 ```text
-2023/                         raw 2023 AiM exports
-Drive Day 7_18/               raw 2026 CAN exports
+2023_drive_data/              raw 2023 AiM exports
+2026_drive_data/              raw 2026 CAN exports
 lap_estimation/               adapters, experiments, integration, plots, reports
 notebooks/aim_2023/           nine executed 2023 notebooks
 notebooks/drive_day_2026/     nine executed 2026 notebooks
@@ -90,11 +102,13 @@ tests/                        data, method, notebook, plotting, reporting contra
 tools/build_notebooks.py      deterministic notebook generator
 tools/build_physics_laps.py   null-calibrated distance and heading lap detector
 tools/build_reports.py        deterministic findings generator
+tools/build_insights.py       car findings, figures and corrected p-values
 ```
 
 ## Reports
 
 - [Report index](reports/README.md)
+- [Car insights](reports/insights.md)
 - [Actionable findings](reports/findings.md)
 - [Machine-readable findings](reports/findings.json)
 - [2026 cohort profile](reports/profile-2026.md)
@@ -106,7 +120,7 @@ tools/build_reports.py        deterministic findings generator
 
 2026 source timestamps remain unchanged and provide elapsed time directly. Five duplicate files across driver folders remain one recording with multiple aliases; driver attribution stays ambiguous.
 
-2023 source `Time` fields are blank. Adapter validates metadata, units, row width, sample rate, and declared duration, then generates `elapsed_s = sample_index / 20` in memory. Raw CSVs stay unchanged. Wheel-speed channels are constant zero; `VerticalAcc` carries a large uncorrected offset.
+2023 source `Time` fields are blank. Adapter validates metadata, units, row width, sample rate, and declared duration, then generates `elapsed_s = sample_index / 20` in memory. Raw CSVs stay unchanged. Wheel-speed channels are constant zero; `VerticalAcc` carries a large uncorrected offset. The logger is turned about 37 degrees, so raw `InlineAcc` and `LateralAcc` each mix braking with cornering; only `lap_estimation/insights.py` corrects this.
 
 Cohorts never pool observations or raw scores. Recording-level splits prevent overlapping windows from leaking across train, validation, and test.
 
@@ -118,6 +132,7 @@ python -m venv .venv
 .venv\Scripts\python.exe tools\build_notebooks.py
 .venv\Scripts\python.exe tools\build_physics_laps.py
 .venv\Scripts\python.exe tools\build_reports.py
+.venv\Scripts\python.exe tools\build_insights.py
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
