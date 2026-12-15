@@ -72,9 +72,9 @@ Evidence is separated from interpretation and action. `supported` means supporte
 **Status:** `supported`  
 **Scope:** `aim_2023`
 
-**Evidence:** 8 driving runs segmented from 7 recordings trace one course: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null with 95th percentile 0.42 and maximum 0.47 over 140 draws; 100% of 28 pairs beat the null. Aligned lap times span 80.1-108.5 s, median 86.6 s.
+**Evidence:** 8 driving runs segmented from 7 recordings trace one course: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null with 95th percentile 0.42 and maximum 0.47 over 140 draws; 100% of 28 pairs beat the null. Aligned spans, which include cool-down after the last corner, run 80.1-108.5 s, median 86.6 s.
 
-**Interpretation:** Each long 2023 recording holds one run of the same course, two in the longest, so the lap unit is the run. That is why no method found recurrence inside a recording. Lap times are relative to the reference run's span under one global pace factor; start and finish lines are not observed, and the null shares the optimism measured for the recurrence detector, though the margin here is wide.
+**Interpretation:** Each long 2023 recording holds one run of the same course, two in the longest, so the lap unit is the run. That is why no method found recurrence inside a recording. Aligned spans are relative to the reference run under one global pace factor and overstate the lap, because they include the cool-down; insights.md gives launch-to-finish-braking times. Start and finish lines are not observed, and the null shares the optimism measured for the recurrence detector, though the margin here is wide.
 
 **Action:** Use aligned runs as provisional lap labels. Replace the global pace factor with time-warped alignment for sector times, and log wheel speed or GPS to fix start and finish.
 

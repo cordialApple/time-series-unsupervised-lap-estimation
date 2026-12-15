@@ -374,7 +374,7 @@ def _course_text(summary):
         f"and minimum {course['minimum_pair_correlation']:.2f}, against a shuffled-run null with 95th percentile "
         f"{course['null_q95_correlation']:.2f} and maximum {course['null_maximum_correlation']:.2f} over {course['null_draws']} draws; "
         f"{course['pair_significant_rate']:.0%} of {course['pairs']} pairs beat the null. "
-        f"Aligned lap times span {course['minimum_lap_time_s']:.1f}-{course['maximum_lap_time_s']:.1f} s, median {course['median_lap_time_s']:.1f} s"
+        f"Aligned spans, which include cool-down after the last corner, run {course['minimum_lap_time_s']:.1f}-{course['maximum_lap_time_s']:.1f} s, median {course['median_lap_time_s']:.1f} s"
     )
 
 
@@ -464,7 +464,7 @@ def build_report_bundle(repo_root):
             "supported",
             "aim_2023",
             f"{_course_text(y2023)}.",
-            "Each long 2023 recording holds one run of the same course, two in the longest, so the lap unit is the run. That is why no method found recurrence inside a recording. Lap times are relative to the reference run's span under one global pace factor; start and finish lines are not observed, and the null shares the optimism measured for the recurrence detector, though the margin here is wide.",
+            "Each long 2023 recording holds one run of the same course, two in the longest, so the lap unit is the run. That is why no method found recurrence inside a recording. Aligned spans are relative to the reference run under one global pace factor and overstate the lap, because they include the cool-down; insights.md gives launch-to-finish-braking times. Start and finish lines are not observed, and the null shares the optimism measured for the recurrence detector, though the margin here is wide.",
             "Use aligned runs as provisional lap labels. Replace the global pace factor with time-warped alignment for sector times, and log wheel speed or GPS to fix start and finish.",
             ["artifacts/aim_2023/11_course_runs/predictions.csv"],
         ),
@@ -661,7 +661,7 @@ Bottom line: 2023 laps are whole runs that repeat across recordings; no recordin
 
 ## Findings
 
-[Read evidence, interpretation, and actions](findings.md). Machine-readable copy: [`findings.json`](findings.json).
+[Car insights: oil pressure, coasting, shifts, EV faults](insights.md). [Read evidence, interpretation, and actions](findings.md). Machine-readable copy: [`findings.json`](findings.json).
 
 ## Run
 

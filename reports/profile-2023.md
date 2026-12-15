@@ -23,7 +23,7 @@
 ## Calibrated physics detector
 
 - Time domain: 0 of 8 driving recordings reach p < 0.05 (0 after false-discovery control, 0 at the search ceiling); benchmark recovers 95% of tiled laps and flags 32% of unrelated segments over 40 trials.
-- Course runs: 8 driving runs segmented from 7 recordings trace one course: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null with 95th percentile 0.42 and maximum 0.47 over 140 draws; 100% of 28 pairs beat the null. Aligned lap times span 80.1-108.5 s, median 86.6 s.
+- Course runs: 8 driving runs segmented from 7 recordings trace one course: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null with 95th percentile 0.42 and maximum 0.47 over 140 draws; 100% of 28 pairs beat the null. Aligned spans, which include cool-down after the last corner, run 80.1-108.5 s, median 86.6 s.
 
 ## Interpolation boundary
 
