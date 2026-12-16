@@ -16,7 +16,7 @@
 - Rank-1 signal lags at search ceiling: 9 of 13 (69%).
 - Cross-recording period: 5 of 11 non-control recordings carry a signal or correlation period within 10% of 16.0 s; that period sits at the 15 s search floor, so it is a likely artifact.
 - DTW period-shift match rate, all: 58.7%
-- DTW period-shift match rate, test: 50.0% (95% recording-level bootstrap 0%–100%; 16 pairs from 3 recordings; includes 50% chance)
+- DTW period-shift match rate, test: 50.0% (95% recording-level bootstrap 0% to 100%; 16 pairs from 3 recordings; includes 50% chance)
 - Median absolute cross-correlation peak: 0.766
 - Fusion dispositions: {"insufficient_evidence": 2, "review": 4, "weak": 9}
 
@@ -35,7 +35,7 @@
 - Embedding effective rank: masked 1.03, contrastive 3.31, autoencoder 4.01 of 8.
 - Autoencoder/PCA test-MSE ratio: 1.28.
 - GRU/persistence test-MSE ratio: 1.91.
-- Strongest recording-score correlation: Autoencoder–Sequence, rho=0.97.
+- Strongest recording-score correlation: Autoencoder and Sequence, rho=0.97.
 
 ## Unsupervised structure
 

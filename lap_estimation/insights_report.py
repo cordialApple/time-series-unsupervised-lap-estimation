@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .insights import DASHBOARD_RECORDING, build_insights, correct_for_all_questions
+from .insights import build_insights, correct_for_all_questions
 from .plotting_insights import render_insight_figures
 
 
@@ -72,8 +72,7 @@ def render_insights_markdown(insights):
     dips, trips, fuel, pack = insights["battery_dips"], insights["fault_trips"], insights["fuel_error"], insights["pack_resistance_ohm"]
     fit = insights["oil_held_out_r2"]
     event, place = insights["oil_event_study"], insights["oil_same_place"]
-    claim = insights["cornering_claim"]
-    old = claim["dashboard"]
+    loads = insights["low_oil_loads"]["mean"]
     braking = oil["braking_bar_per_g"]
     gap = places["held_out_gap_bar"]
     slope = coasting["pct_time_per_10_points"]
@@ -93,42 +92,22 @@ Five findings from {len(insights['run_ids'])} autocross runs (2023 combustion ca
 | 4 | The 2 V battery dips are gear shifts | {dips['matched']} of {dips['dips']} dips | {adjusted['battery_dips']} |
 | 5 | EV fault 4 trips only near 300 A and above | {trips['above'][0]} of {trips['above'][1]} pulls, against {trips['below'][0]} of {trips['below'][1]} | {adjusted['fault_trips']} |
 
-## How it was solved
-
-1. **Fix the sensors first.** The 2023 logger is turned {insights['logger_mount_deg']:.0f} degrees in the car, so its raw "inline" acceleration mixes braking with cornering. Every 2023 result uses corrected axes.
-2. **Write the test before looking.** Each question fixed one statistic, one null and one decision rule in advance. Findings 2 and 3 came from a second round that joined first-round results.
-3. **Count runs, not samples.** Thousands of samples from one run are not independent. Tests shuffle or flip whole runs or sessions, or slide a run against itself, which keeps its natural rhythm.
-4. **Try to break it.** A second analyst rebuilt each first-round result from the raw files and looked for another explanation. Most claims were narrowed. The five findings were then rebuilt once more, from raw files, for this report.
-5. **Correct for all {len(corrected)} questions, including failures.** Corrected p uses Benjamini-Hochberg; {passed} of {len(corrected)} stay below 0.05.
-
-With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes and intervals alongside p.
+Corrected p uses Benjamini-Hochberg over all {len(corrected)} questions; {passed} stay below 0.05. With 8 runs the smallest possible sign-flip p is 0.0078.
 
 ## 1. Oil pressure falls under braking
 
 ![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops {-braking['mean']:.1f} bar per g of braking (95% interval {_range_text(braking, 1, -1)}), in 8 of 8 runs. In a typical hard stop it falls to {oil['lowest_bar']:.1f} bar where {oil['expected_bar']:.1f} is expected, {oil['lowest_at_s']:.1f} s after the brakes bite.
-- **Held-out fit:** adding braking raises R² on a run left out of fitting from {fit['rpm_and_temperature']['mean']:.2f} (RPM and oil temperature) to {fit['with_braking']['mean']:.2f}, better in {sum(after > before for before, after in zip(fit['rpm_and_temperature']['by_run'], fit['with_braking']['by_run']))} of 8 runs. Against a tougher baseline that already has cornering and acceleration, it rises from {fit['with_other_loads']['mean']:.2f} to {fit['with_all_loads']['mean']:.2f}. This is prediction, not proof of cause, and was computed after the braking result was known.
-- **Matched event study:** after the brakes go on, pressure falls {-event['change_bar']['mean']:.2f} bar more than at moments matched on RPM, cornering and oil temperature (95% interval {_range_text(event['change_bar'], 2, -1)}), in 8 of 8 runs. Just before braking the two groups move together ({event['pre_trend_bar']['mean']:.2f} bar, {_range_text(event['pre_trend_bar'])}). Without matching, pressure falls {-event['unmatched_change_bar']:.2f} bar, and brake times shifted at random give {event['placebo_range_bar'][0]:.2f} to {event['placebo_range_bar'][1]:.2f}. {event['matched']} of {event['onsets']} brake onsets had a close enough match.
-- **Same place, different run:** with place and run fixed effects and throttle held constant, the run that brakes harder at a place loses more pressure there, {-place['braking_bar_per_g']['mean']:.1f} bar per g ({_range_text(place['braking_bar_per_g'], 1, -1)}). Cornering harder goes with {place['cornering_bar_per_g']['mean']:+.2f} bar per g ({_range_text(place['cornering_bar_per_g'])}), where a loss would be negative.
-- **Can this be called a cause?** The three designs agree, but this is driving data and no experiment was run. A causal reading assumes nothing else that affects oil pressure changes along with braking. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. These checks follow up the main test and are not counted as new ones.
+- **Matched event study:** after the brakes go on, pressure falls {-event['change_bar']['mean']:.2f} bar more than at moments matched on RPM, cornering and oil temperature (95% interval {_range_text(event['change_bar'], 2, -1)}), in 8 of 8 runs. Just before braking the two groups move together ({event['pre_trend_bar']['mean']:.2f} bar, {_range_text(event['pre_trend_bar'])}). {event['matched']} of {event['onsets']} brake onsets had a close enough match. Without matching, pressure falls {-event['unmatched_change_bar']:.2f} bar, and brake times shifted at random give {event['placebo_range_bar'][0]:.2f} to {event['placebo_range_bar'][1]:.2f}.
+- **Place and run fixed effects:** with throttle held constant, braking harder at the same place costs {-place['braking_bar_per_g']['mean']:.1f} bar per g ({_range_text(place['braking_bar_per_g'], 1, -1)}). Cornering harder goes with {place['cornering_bar_per_g']['mean']:+.2f} bar per g ({_range_text(place['cornering_bar_per_g'])}), where a loss would be negative.
+- **Held-out fit:** adding braking raises R² on a run left out of fitting from {fit['rpm_and_temperature']['mean']:.2f} (RPM and oil temperature) to {fit['with_braking']['mean']:.2f}. With cornering and acceleration already in the model, it rises from {fit['with_other_loads']['mean']:.2f} to {fit['with_all_loads']['mean']:.2f}.
+- **Low-oil seconds:** above 8,000 rpm, braking peaks at {loads['low_oil']['braking']:.2f} g when oil is low against {loads['same_rpm']['braking']:.2f} g when it is normal. Cornering is level, {loads['low_oil']['cornering']:.2f} against {loads['same_rpm']['cornering']:.2f} g.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
-- **How:** predict pressure from RPM and oil temperature, then fit what braking, cornering and acceleration each take away, run by run.
 - **Ruled out as full explanation:** lifting off the throttle and falling revs. Pressing the pedal while parked leaves the reading unchanged, so crosstalk from the brake circuit is unlikely.
-- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.2 bar per g, cannot be excluded: the intervals here allow less, but another reasonable choice of controls allowed that much. Oil surge fits the pattern but is not proven.
+- **Limits:** no experiment was run. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. The planned test was for cornering, and it failed; braking was a planned follow-up. A cornering loss up to about 0.2 bar per g cannot be excluded. Oil surge fits the pattern and is untested.
 
-### Why this was missed before
-
-![Why it was missed](figures/insight-oil-missed.png)
-
-The [telemetry pipeline](https://github.com/cordialApple/tiger-racing-telemetry-pipeline) dashboard saw these pressure dips first, in the same recordings, but blamed cornering. Its recording {DASHBOARD_RECORDING} numbers reproduce exactly: {old['seconds']} seconds of low oil at 8,000+ rpm, with 1-second peaks averaging {old['low_oil']['raw_lateral']:.2f} g lateral against {old['whole_session']['raw_lateral']:.2f} g for the session.
-
-- **Wrong comparison.** The session average includes idling. Other 8,000+ rpm seconds in that recording average {old['same_rpm']['raw_lateral']:.2f} g, so high lateral g marks hard driving, not low oil.
-- **Sign dropped, sensor tilted.** The dashboard used absolute g, so braking and accelerating looked alike: raw inline peaks are {claim['mean']['low_oil']['raw_inline']:.2f} g in low-oil seconds and {claim['mean']['same_rpm']['raw_inline']:.2f} g in others. Keeping the sign alone splits them, {claim['mean']['low_oil']['raw_braking']:.2f} against {claim['mean']['same_rpm']['raw_braking']:.2f} g. Undoing the {insights['logger_mount_deg']:.0f} degree turn as well widens the gap: across {len(claim['recordings'])} recordings, low-oil seconds peak at {claim['mean']['low_oil']['braking']:.2f} g of braking against {claim['mean']['same_rpm']['braking']:.2f} g; cornering is level at {claim['mean']['low_oil']['cornering']:.2f} against {claim['mean']['same_rpm']['cornering']:.2f}.
-- **No shared position.** There is no GPS. By clock time, losses barely match between runs (r = {places['same_clock_r']:.2f}). Lined up by place they do (r = {places['repeatability_r']:.2f}).
-- **Different question here.** This repository's first eight methods searched for repeated laps and never used the oil pressure channel.
-
-This check is descriptive; the test of the braking effect is the one above.
+![Braking and cornering in low-oil seconds](figures/insight-oil-loads.png)
 
 ## 2. It happens at the same places
 
@@ -178,13 +157,6 @@ This check is descriptive; the test of the braking effect is the one above.
 {_ledger_table(corrected)}
 
 p-values for the five findings are recomputed from raw data by `tools/build_insights.py`. The rest are recorded from the exploration, using the larger of the analyst's and checker's value.
-
-## Claims that did not survive
-
-- **"Keep coolant under 59 C to protect the inverter."** Wrong: one session hit the 60 C flag with coolant at 53-55 C.
-- **"Each driver has a fingerprint."** Style is shared by runs driven close in time, and drivers are not logged.
-- **"Slow runs left grip unused."** Speed alone produces that pattern.
-- **"Cut fuel 6-7% across part throttle."** That would make 30-50% throttle lean.
 
 ## What limits all of this
 

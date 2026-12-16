@@ -303,7 +303,7 @@ def build_cohort_summary(repo_root, cohort_key):
 def _interval_text(interval):
     chance = "includes" if interval["includes_chance"] else "excludes"
     return (
-        f"{interval['rate']:.1%} (95% recording-level bootstrap {interval['low']:.0%}–{interval['high']:.0%}; "
+        f"{interval['rate']:.1%} (95% recording-level bootstrap {interval['low']:.0%} to {interval['high']:.0%}; "
         f"{interval['pairs']} pairs from {interval['recordings']} recordings; {chance} 50% chance)"
     )
 
@@ -533,7 +533,7 @@ def build_report_bundle(repo_root):
             "Strong method correlations mostly expose shared behavior",
             "caution",
             "both",
-            f"Strongest recording correlations are {'–'.join(y2026['strongest_recording_correlation']['methods'])} at rho={y2026['strongest_recording_correlation']['rho']:.2f} for 2026 and {'–'.join(y2023['strongest_recording_correlation']['methods'])} at rho={y2023['strongest_recording_correlation']['rho']:.2f} for 2023.",
+            f"Strongest recording correlations are {' and '.join(y2026['strongest_recording_correlation']['methods'])} at rho={y2026['strongest_recording_correlation']['rho']:.2f} for 2026 and {' and '.join(y2023['strongest_recording_correlation']['methods'])} at rho={y2023['strongest_recording_correlation']['rho']:.2f} for 2023.",
             "Correlated reconstruction and sequence errors reflect shared signal difficulty, not independent lap agreement.",
             "Fuse evidence by method family and preserve disagreement instead of averaging all scores.",
             _sources("recording_method_spearman.csv"),
@@ -620,7 +620,7 @@ def _render_index(bundle):
 
 1. **Label {review_count} top-ranked recordings first.** Fusion ranks {fusion_count} evidence-covered recordings from {recording_count} total and selects about the top third by construction: {review_breakdown}. This is a priority order, not a detection count.
 2. **Do not trust the signal review flag yet.** It fires on controls about as often as on driving. {control_text}.
-3. **Read learned-model negatives as untuned.** Effective rank — {ranks}. Only the masked encoder collapses, and its pooling makes that architectural.
+3. **Read learned-model negatives as untuned.** Effective rank: {ranks}. Only the masked encoder collapses, and its pooling makes that architectural.
 4. **Keep PCA and persistence.** Current autoencoder and GRU configurations lose to those baselines on held-out recordings.
 5. **Repair isolated missing samples only.** {gap_text} gaps define current long-gap stress tests and remain unsuitable for inventing missing dynamics.
 6. **Do not stratify on clusters yet.** One cluster holds {cluster_shares} of windows across cohorts and mixes controls with driving.
@@ -641,7 +641,7 @@ def _render_index(bundle):
 
 {lap_lines}
 
-Bottom line: 2023 laps are whole runs that repeat across recordings; no recording in either cohort contains repeated laps, and no lap is checked against timing truth.
+2023 laps are whole runs that repeat across recordings; no recording in either cohort contains repeated laps, and no lap is checked against timing truth.
 
 ## 2026 EV drive day
 
@@ -742,7 +742,7 @@ def _render_profile(summary):
 - Embedding effective rank: {_rank_text(summary)}.
 - Autoencoder/PCA test-MSE ratio: {summary['autoencoder_to_pca_test_mse_ratio']:.2f}.
 - GRU/persistence test-MSE ratio: {summary['gru_to_persistence_test_mse_ratio']:.2f}.
-- Strongest recording-score correlation: {'–'.join(correlation['methods'])}, rho={correlation['rho']:.2f}.
+- Strongest recording-score correlation: {' and '.join(correlation['methods'])}, rho={correlation['rho']:.2f}.
 
 ## Unsupervised structure
 

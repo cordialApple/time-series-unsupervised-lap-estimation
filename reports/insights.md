@@ -10,42 +10,22 @@ Five findings from 8 autocross runs (2023 combustion car) and 11 drive sessions 
 | 4 | The 2 V battery dips are gear shifts | 79 of 79 dips | 0.0172 |
 | 5 | EV fault 4 trips only near 300 A and above | 11 of 30 pulls, against 0 of 79 | 0.0005 |
 
-## How it was solved
-
-1. **Fix the sensors first.** The 2023 logger is turned 37 degrees in the car, so its raw "inline" acceleration mixes braking with cornering. Every 2023 result uses corrected axes.
-2. **Write the test before looking.** Each question fixed one statistic, one null and one decision rule in advance. Findings 2 and 3 came from a second round that joined first-round results.
-3. **Count runs, not samples.** Thousands of samples from one run are not independent. Tests shuffle or flip whole runs or sessions, or slide a run against itself, which keeps its natural rhythm.
-4. **Try to break it.** A second analyst rebuilt each first-round result from the raw files and looked for another explanation. Most claims were narrowed. The five findings were then rebuilt once more, from raw files, for this report.
-5. **Correct for all 22 questions, including failures.** Corrected p uses Benjamini-Hochberg; 17 of 22 stay below 0.05.
-
-With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes and intervals alongside p.
+Corrected p uses Benjamini-Hochberg over all 22 questions; 17 stay below 0.05. With 8 runs the smallest possible sign-flip p is 0.0078.
 
 ## 1. Oil pressure falls under braking
 
 ![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops 1.9 bar per g of braking (95% interval 1.6 to 2.2), in 8 of 8 runs. In a typical hard stop it falls to 1.3 bar where 3.1 is expected, 0.4 s after the brakes bite.
-- **Held-out fit:** adding braking raises R² on a run left out of fitting from 0.35 (RPM and oil temperature) to 0.63, better in 8 of 8 runs. Against a tougher baseline that already has cornering and acceleration, it rises from 0.47 to 0.63. This is prediction, not proof of cause, and was computed after the braking result was known.
-- **Matched event study:** after the brakes go on, pressure falls 0.86 bar more than at moments matched on RPM, cornering and oil temperature (95% interval 0.53 to 1.19), in 8 of 8 runs. Just before braking the two groups move together (-0.10 bar, -0.29 to 0.09). Without matching, pressure falls 1.13 bar, and brake times shifted at random give -0.17 to 0.17. 61 of 126 brake onsets had a close enough match.
-- **Same place, different run:** with place and run fixed effects and throttle held constant, the run that brakes harder at a place loses more pressure there, 2.1 bar per g (1.6 to 2.7). Cornering harder goes with +0.11 bar per g (-0.07 to 0.30), where a loss would be negative.
-- **Can this be called a cause?** The three designs agree, but this is driving data and no experiment was run. A causal reading assumes nothing else that affects oil pressure changes along with braking. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. These checks follow up the main test and are not counted as new ones.
+- **Matched event study:** after the brakes go on, pressure falls 0.86 bar more than at moments matched on RPM, cornering and oil temperature (95% interval 0.53 to 1.19), in 8 of 8 runs. Just before braking the two groups move together (-0.10 bar, -0.29 to 0.09). 61 of 126 brake onsets had a close enough match. Without matching, pressure falls 1.13 bar, and brake times shifted at random give -0.17 to 0.17.
+- **Place and run fixed effects:** with throttle held constant, braking harder at the same place costs 2.1 bar per g (1.6 to 2.7). Cornering harder goes with +0.11 bar per g (-0.07 to 0.30), where a loss would be negative.
+- **Held-out fit:** adding braking raises R² on a run left out of fitting from 0.35 (RPM and oil temperature) to 0.63. With cornering and acceleration already in the model, it rises from 0.47 to 0.63.
+- **Low-oil seconds:** above 8,000 rpm, braking peaks at 0.86 g when oil is low against 0.28 g when it is normal. Cornering is level, 1.01 against 1.05 g.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
-- **How:** predict pressure from RPM and oil temperature, then fit what braking, cornering and acceleration each take away, run by run.
 - **Ruled out as full explanation:** lifting off the throttle and falling revs. Pressing the pedal while parked leaves the reading unchanged, so crosstalk from the brake circuit is unlikely.
-- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.2 bar per g, cannot be excluded: the intervals here allow less, but another reasonable choice of controls allowed that much. Oil surge fits the pattern but is not proven.
+- **Limits:** no experiment was run. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. The planned test was for cornering, and it failed; braking was a planned follow-up. A cornering loss up to about 0.2 bar per g cannot be excluded. Oil surge fits the pattern and is untested.
 
-### Why this was missed before
-
-![Why it was missed](figures/insight-oil-missed.png)
-
-The [telemetry pipeline](https://github.com/cordialApple/tiger-racing-telemetry-pipeline) dashboard saw these pressure dips first, in the same recordings, but blamed cornering. Its recording 7 numbers reproduce exactly: 28 seconds of low oil at 8,000+ rpm, with 1-second peaks averaging 1.24 g lateral against 0.53 g for the session.
-
-- **Wrong comparison.** The session average includes idling. Other 8,000+ rpm seconds in that recording average 1.17 g, so high lateral g marks hard driving, not low oil.
-- **Sign dropped, sensor tilted.** The dashboard used absolute g, so braking and accelerating looked alike: raw inline peaks are 0.97 g in low-oil seconds and 0.93 g in others. Keeping the sign alone splits them, 0.72 against 0.30 g. Undoing the 37 degree turn as well widens the gap: across 7 recordings, low-oil seconds peak at 0.86 g of braking against 0.28 g; cornering is level at 1.01 against 1.05.
-- **No shared position.** There is no GPS. By clock time, losses barely match between runs (r = 0.13). Lined up by place they do (r = 0.65).
-- **Different question here.** This repository's first eight methods searched for repeated laps and never used the oil pressure channel.
-
-This check is descriptive; the test of the braking effect is the one above.
+![Braking and cornering in low-oil seconds](figures/insight-oil-loads.png)
 
 ## 2. It happens at the same places
 
@@ -118,13 +98,6 @@ This check is descriptive; the test of the braking effect is the one above.
 | Is one sector where everyone loses time? | 2023 | Not shown; one bad corner could be missed | 0.3840 | 0.3840 |
 
 p-values for the five findings are recomputed from raw data by `tools/build_insights.py`. The rest are recorded from the exploration, using the larger of the analyst's and checker's value.
-
-## Claims that did not survive
-
-- **"Keep coolant under 59 C to protect the inverter."** Wrong: one session hit the 60 C flag with coolant at 53-55 C.
-- **"Each driver has a fingerprint."** Style is shared by runs driven close in time, and drivers are not logged.
-- **"Slow runs left grip unused."** Speed alone produces that pattern.
-- **"Cut fuel 6-7% across part throttle."** That would make 30-50% throttle lean.
 
 ## What limits all of this
 

@@ -78,24 +78,20 @@ def render_oil_map(insights, output_path):
     return _save(fig, output_path)
 
 
-def render_oil_missed(insights, output_path):
-    by_recording = insights["cornering_claim"]["by_recording"]
-    panels = (
-        ("raw_lateral", 'Raw logger "lateral"', "Old evidence: flat at same rpm"),
-        ("cornering", "Corrected cornering", "Cornering: flat too"),
-        ("braking", "Corrected braking", "Braking: jumps when oil is low"),
-    )
+def render_oil_loads(insights, output_path):
+    by_recording = insights["low_oil_loads"]["by_recording"]
+    panels = (("braking", "Braking rises when oil is low"), ("cornering", "Cornering stays level"))
     with _style(), sns.plotting_context("paper", font_scale=1.1):
-        fig, axes = plt.subplots(1, 3, figsize=(9.6, 4.0), sharey=True, constrained_layout=True)
-        for letter, ax, (channel, label, title) in zip("abc", axes, panels):
-            groups = [by_recording[group][channel] for group in ("whole_session", "same_rpm", "low_oil")]
+        fig, axes = plt.subplots(1, 2, figsize=(7.2, 4.0), sharey=True, constrained_layout=True)
+        for letter, ax, (channel, title) in zip("ab", axes, panels):
+            groups = [by_recording[group][channel] for group in ("same_rpm", "low_oil")]
             averages = np.mean(groups, axis=1)
-            ax.plot(range(3), groups, color=BLUE, alpha=0.3, linewidth=1.0)
-            ax.plot(range(3), averages, color=BLUE, linewidth=2.6, marker="o", markersize=7)
+            ax.plot(range(2), groups, color=BLUE, alpha=0.3, linewidth=1.0)
+            ax.plot(range(2), averages, color=BLUE, linewidth=2.6, marker="o", markersize=7)
             for x, (values, average) in enumerate(zip(groups, averages)):
                 _label(ax, f"{average:.2f}", (x, max(values)), xytext=(0, 7), textcoords="offset points", ha="center")
-            ax.set_xticks(range(3), ["whole\nsession", "8,000+ rpm\noil normal", "8,000+ rpm\noil low"])
-            ax.set(xlabel=label, xlim=(-0.4, 2.4), ylim=(0, 1.6))
+            ax.set_xticks(range(2), ["8,000+ rpm\noil normal", "8,000+ rpm\noil low"])
+            ax.set(xlim=(-0.4, 1.4), ylim=(0, 1.6))
             _panel_title(ax, letter, title)
         axes[0].set_ylabel("Mean of 1-second peaks (g)")
         sns.despine(fig)
@@ -160,7 +156,7 @@ def render_insight_figures(insights, figure_root):
     return [
         render_oil_braking(insights, figure_root / "insight-oil-braking.png"),
         render_oil_map(insights, figure_root / "insight-oil-map.png"),
-        render_oil_missed(insights, figure_root / "insight-oil-missed.png"),
+        render_oil_loads(insights, figure_root / "insight-oil-loads.png"),
         render_coasting(insights, figure_root / "insight-coasting.png"),
         render_battery_dips(insights, figure_root / "insight-battery-dips.png"),
         render_fault_trips(insights, figure_root / "insight-fault-trips.png"),

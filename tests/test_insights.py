@@ -96,18 +96,11 @@ class InsightFindingsTests(unittest.TestCase):
         self.assertEqual(trips["below"], [0, 79])
         self.assertEqual(trips["above"], [11, 30])
 
-    def test_cornering_claim_reproduces_and_fails_like_for_like(self):
-        claim = self.insights["cornering_claim"]
-        old, mean = claim["dashboard"], claim["mean"]
+    def test_low_oil_seconds_differ_in_braking_and_not_in_cornering(self):
+        loads = self.insights["low_oil_loads"]["mean"]
 
-        self.assertEqual(old["seconds"], 28)
-        self.assertAlmostEqual(old["low_oil"]["raw_lateral"], 1.24, places=2)
-        self.assertAlmostEqual(old["whole_session"]["raw_lateral"], 0.53, places=2)
-        self.assertLess(abs(mean["low_oil"]["cornering"] - mean["same_rpm"]["cornering"]), 0.05)
-        self.assertLess(abs(mean["low_oil"]["raw_inline"] - mean["same_rpm"]["raw_inline"]), 0.05)
-        self.assertGreater(mean["low_oil"]["raw_braking"], 2 * mean["same_rpm"]["raw_braking"])
-        self.assertGreater(mean["low_oil"]["braking"], 2 * mean["same_rpm"]["braking"])
-        self.assertLess(self.insights["oil_places"]["same_clock_r"], 0.2)
+        self.assertLess(abs(loads["low_oil"]["cornering"] - loads["same_rpm"]["cornering"]), 0.05)
+        self.assertGreater(loads["low_oil"]["braking"], 2 * loads["same_rpm"]["braking"])
 
     def test_braking_improves_pressure_prediction_on_unseen_runs(self):
         fit = self.insights["oil_held_out_r2"]

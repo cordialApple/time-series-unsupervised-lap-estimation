@@ -311,7 +311,7 @@
     },
     {
       "action": "Retest DTW against manually labeled lap pairs and unrelated hard negatives with leave-one-recording-out evaluation.",
-      "evidence": "Held-out match rates are 50.0% (95% recording-level bootstrap 0%\u2013100%; 16 pairs from 3 recordings; includes 50% chance) for 2026 and 70.0% (95% recording-level bootstrap 50%\u201390%; 20 pairs from 2 recordings; includes 50% chance) for 2023.",
+      "evidence": "Held-out match rates are 50.0% (95% recording-level bootstrap 0% to 100%; 16 pairs from 3 recordings; includes 50% chance) for 2026 and 70.0% (95% recording-level bootstrap 50% to 90%; 20 pairs from 2 recordings; includes 50% chance) for 2023.",
       "id": "dtw-mixed-generalization",
       "interpretation": "Held-out intervals include chance for: 2026 EV drive day, 2023 AiM event. Pairs are overlapping windows inside few recordings, and DTW uses signal-derived periods, so agreement cannot count as independent confirmation.",
       "scope": "both",
@@ -389,7 +389,7 @@
     },
     {
       "action": "Fuse evidence by method family and preserve disagreement instead of averaging all scores.",
-      "evidence": "Strongest recording correlations are Autoencoder\u2013Sequence at rho=0.97 for 2026 and Autoencoder\u2013Sequence at rho=0.95 for 2023.",
+      "evidence": "Strongest recording correlations are Autoencoder and Sequence at rho=0.97 for 2026 and Autoencoder and Sequence at rho=0.95 for 2023.",
       "id": "method-dependence",
       "interpretation": "Correlated reconstruction and sequence errors reflect shared signal difficulty, not independent lap agreement.",
       "scope": "both",

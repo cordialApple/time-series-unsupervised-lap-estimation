@@ -29,9 +29,8 @@ HARD_PULL_A = 200
 TRIP_CURRENT_A = 300
 LOADS = ("braking", "cornering", "accelerating")
 BRAKE_ON_BAR = 2
-DASHBOARD_RPM = 8000
-DASHBOARD_DIP_BAR = 1.5
-DASHBOARD_RECORDING = 7
+HIGH_RPM = 8000
+LOW_OIL_BAR = 1.5
 OIL_KNOTS = np.array([3000, 5000, 7500, 10000, 13000], dtype=float)[:, None]
 
 AIM_CHANNELS = {
@@ -358,35 +357,24 @@ def _peaks_by_second(frame):
     second = np.arange(len(frame)) // AIM_HZ
     peaks = pd.DataFrame(
         {
-            "raw_lateral": frame["lateral"].abs(),
-            "raw_inline": frame["inline"].abs(),
-            "raw_braking": np.clip(frame["inline"], 0, None),
             "cornering": frame["lat_g"].abs(),
             "braking": np.clip(-frame["long_g"], 0, None),
         }
     ).groupby(second).max()
-    revving = frame["rpm"].groupby(second).mean() >= DASHBOARD_RPM
-    dipping = revving & (frame["oil_pressure"].groupby(second).min() < DASHBOARD_DIP_BAR)
+    revving = frame["rpm"].groupby(second).mean() >= HIGH_RPM
+    dipping = revving & (frame["oil_pressure"].groupby(second).min() < LOW_OIL_BAR)
     return peaks, dipping, revving & ~dipping
 
 
-def recheck_cornering_claim(frames, recordings):
-    """Earlier dashboard compared low-oil seconds with whole-session averages. Compare with other high-rpm seconds too."""
-    recordings = sorted(set(recordings))
-    means = {"low_oil": [], "same_rpm": [], "whole_session": []}
-    seconds = []
-    for number in recordings:
+def compare_low_oil_seconds(frames, recordings):
+    """Peak braking and cornering in low-oil seconds against other high-rpm seconds of same recording."""
+    rows = {"low_oil": [], "same_rpm": []}
+    for number in sorted(set(recordings)):
         peaks, dipping, steady = _peaks_by_second(frames[number])
-        seconds.append(int(dipping.sum()))
-        means["low_oil"].append(peaks[dipping].mean())
-        means["same_rpm"].append(peaks[steady].mean())
-        means["whole_session"].append(peaks.mean())
-    tables = {group: pd.DataFrame(rows) for group, rows in means.items()}
-    row = recordings.index(DASHBOARD_RECORDING)
+        rows["low_oil"].append(peaks[dipping].mean())
+        rows["same_rpm"].append(peaks[steady].mean())
+    tables = {group: pd.DataFrame(values) for group, values in rows.items()}
     return {
-        "recordings": recordings,
-        "low_oil_seconds": seconds,
-        "dashboard": {"seconds": seconds[row], **{group: table.iloc[row].to_dict() for group, table in tables.items()}},
         "by_recording": {group: table.to_dict("list") for group, table in tables.items()},
         "mean": {group: table.mean().to_dict() for group, table in tables.items()},
     }
@@ -489,17 +477,14 @@ def _repeatability(profiles):
 
 def oil_loss_by_place(runs, course, draws, rng):
     grid = np.arange(0, course["distance_m"][-1], PLACE_STEP_M)
-    deficit, shortfalls = [], []
+    deficit = []
     for run, index in zip(runs, course["index"]):
         _, expected = fit_oil_pressure(run, 3000)
         shortfall = gaussian_filter1d(expected - run.frame["oil_pressure"], 2)
-        shortfalls.append(shortfall)
         deficit.append(np.interp(grid, course["distance_m"], _at_places(shortfall, index)))
     deficit = np.array(deficit)
     observed = _repeatability(deficit)
     null = np.array([_repeatability(np.array([np.roll(row, rng.integers(deficit.shape[1])) for row in deficit])) for _ in range(draws)])
-    shared = int(course["index"][:, -1].min())
-    same_clock = np.array([shortfall[:shared] for shortfall in shortfalls])
     inside_minus_outside = []
     for held_out in range(len(deficit)):
         zone = np.delete(deficit, held_out, axis=0).mean(axis=0) >= ZONE_DEFICIT_BAR
@@ -512,7 +497,6 @@ def oil_loss_by_place(runs, course, draws, rng):
     loss = np.clip(deficit, 0, None)
     return {
         "repeatability_r": observed,
-        "same_clock_r": _repeatability(same_clock),
         "null_q95": float(np.quantile(null, 0.95)),
         "p_value": float((1 + np.sum(null >= observed)) / (1 + draws)),
         "held_out_gap_bar": _unit_effect(inside_minus_outside),
@@ -720,7 +704,7 @@ def build_insights(project_root, draws=4999, seed=2026):
         "logger_mount_deg": mount_deg,
         "run_duration_s": {run.id: run_duration_s(run) for run in runs},
         "oil_braking": oil_pressure_under_braking(runs),
-        "cornering_claim": recheck_cornering_claim(frames, [run.recording for run in runs]),
+        "low_oil_loads": compare_low_oil_seconds(frames, [run.recording for run in runs]),
         "oil_held_out_r2": held_out_pressure_fit(runs),
         "oil_event_study": braking_event_study(runs, min(draws, 999), rng),
         "oil_same_place": same_place_effect(runs, course),

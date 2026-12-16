@@ -85,7 +85,7 @@ Evidence is separated from interpretation and action. `supported` means supporte
 **Status:** `caution`  
 **Scope:** `both`
 
-**Evidence:** Held-out match rates are 50.0% (95% recording-level bootstrap 0%–100%; 16 pairs from 3 recordings; includes 50% chance) for 2026 and 70.0% (95% recording-level bootstrap 50%–90%; 20 pairs from 2 recordings; includes 50% chance) for 2023.
+**Evidence:** Held-out match rates are 50.0% (95% recording-level bootstrap 0% to 100%; 16 pairs from 3 recordings; includes 50% chance) for 2026 and 70.0% (95% recording-level bootstrap 50% to 90%; 20 pairs from 2 recordings; includes 50% chance) for 2023.
 
 **Interpretation:** Held-out intervals include chance for: 2026 EV drive day, 2023 AiM event. Pairs are overlapping windows inside few recordings, and DTW uses signal-derived periods, so agreement cannot count as independent confirmation.
 
@@ -163,7 +163,7 @@ Evidence is separated from interpretation and action. `supported` means supporte
 **Status:** `caution`  
 **Scope:** `both`
 
-**Evidence:** Strongest recording correlations are Autoencoder–Sequence at rho=0.97 for 2026 and Autoencoder–Sequence at rho=0.95 for 2023.
+**Evidence:** Strongest recording correlations are Autoencoder and Sequence at rho=0.97 for 2026 and Autoencoder and Sequence at rho=0.95 for 2023.
 
 **Interpretation:** Correlated reconstruction and sequence errors reflect shared signal difficulty, not independent lap agreement.
 
