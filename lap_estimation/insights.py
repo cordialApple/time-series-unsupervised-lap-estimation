@@ -27,6 +27,8 @@ DIP_VOLTS = 0.7
 FAULT_CODE = 4
 HARD_PULL_A = 200
 TRIP_CURRENT_A = 300
+LOADS = ("braking", "cornering", "accelerating")
+BRAKE_ON_BAR = 2
 DASHBOARD_RPM = 8000
 DASHBOARD_DIP_BAR = 1.5
 DASHBOARD_RECORDING = 7
@@ -181,21 +183,140 @@ def _pressure_baseline(frame):
     return np.column_stack([spline, (frame["oil_temp"] - 85) / 20])
 
 
-def fit_oil_pressure(run, minimum_rpm):
-    frame = run.frame
-    load = np.column_stack(
+def _chassis_load(frame):
+    return np.column_stack(
         [
             _rolling_mean(np.clip(-frame["long_g"], 0, None), AIM_HZ // 2),
             _rolling_mean(np.abs(frame["lat_g"]), AIM_HZ // 2),
             _rolling_mean(np.clip(frame["long_g"], 0, None), AIM_HZ // 2),
         ]
     )
+
+
+def fit_oil_pressure(run, minimum_rpm):
+    frame = run.frame
+    load = _chassis_load(frame)
     used = (frame["rpm"] >= minimum_rpm).to_numpy()
     baseline = _pressure_baseline(frame)
     baseline = baseline[:, (np.abs(baseline[used]) > 1e-6).sum(axis=0) > 15]
     coefficients = np.linalg.lstsq(np.column_stack([baseline, load])[used], frame["oil_pressure"][used], rcond=None)[0]
     expected = baseline @ coefficients[: baseline.shape[1]]
-    return dict(zip(("braking", "cornering", "accelerating"), coefficients[baseline.shape[1] :])), expected
+    return dict(zip(LOADS, coefficients[baseline.shape[1] :])), expected
+
+
+def held_out_pressure_fit(runs, minimum_rpm=5000):
+    """R2 on a run left out of fitting, against that run's own mean pressure."""
+    tables = []
+    for run in runs:
+        used = (run.frame["rpm"] >= minimum_rpm).to_numpy()
+        tables.append((_pressure_baseline(run.frame)[used], _chassis_load(run.frame)[used], run.frame["oil_pressure"].to_numpy()[used]))
+    models = {"rpm_and_temperature": (), "with_braking": ("braking",), "with_other_loads": ("cornering", "accelerating"), "with_all_loads": LOADS}
+    scores = {}
+    for name, loads in models.items():
+        columns = [LOADS.index(load) for load in loads]
+        designs = [np.column_stack([baseline, load[:, columns]]) for baseline, load, _ in tables]
+        scores[name] = []
+        for held_out, (_, _, pressure) in enumerate(tables):
+            training = [index for index in range(len(tables)) if index != held_out]
+            weights = np.linalg.lstsq(np.vstack([designs[index] for index in training]), np.concatenate([tables[index][2] for index in training]), rcond=None)[0]
+            residual = pressure - designs[held_out] @ weights
+            scores[name].append(float(1 - np.sum(residual**2) / np.sum((pressure - pressure.mean()) ** 2)))
+    return {name: {"mean": float(np.mean(values)), "by_run": values} for name, values in scores.items()}
+
+
+def _with_full_window(indexes, window, length):
+    return indexes[(indexes + window[0] >= 0) & (indexes + window[-1] < length)]
+
+
+def _brake_onsets(brake, window):
+    held = pd.Series(brake).rolling(AIM_HZ).max().shift(1).to_numpy() < BRAKE_ON_BAR
+    crossing = np.flatnonzero(held & (brake >= BRAKE_ON_BAR))
+    return [int(index) for index in _with_full_window(crossing, window, len(brake)) if brake[index : index + AIM_HZ // 2].max() >= 5]
+
+
+def braking_event_study(runs, draws, rng):
+    """Difference in differences: pressure change after brakes go on, minus change at matched moments without braking."""
+    window = np.arange(-AIM_HZ, 2 * AIM_HZ + 1)
+    before, after = (window >= -20) & (window < -10), (window >= 4) & (window <= 16)
+    frames = [run.frame for run in runs]
+    pressures = [frame["oil_pressure"].to_numpy() for frame in frames]
+    designs, brake_free = [], []
+    for position, frame in enumerate(frames):
+        recent_brake = frame["brake"].rolling(AIM_HZ, min_periods=1).max()
+        brake_free.append(((recent_brake < BRAKE_ON_BAR) & (frame["rpm"] >= 3000)).to_numpy())
+        run_level = np.eye(len(runs))[np.full(len(frame), position)]
+        designs.append(np.column_stack([_pressure_baseline(frame), run_level]))
+    training_design = np.vstack([design[free] for design, free in zip(designs, brake_free)])
+    training_pressure = np.concatenate([pressure[free] for pressure, free in zip(pressures, brake_free)])
+    weights = np.linalg.lstsq(training_design, training_pressure, rcond=None)[0]
+    residuals = [pressure - design @ weights for pressure, design in zip(pressures, designs)]
+
+    def path(run, index):
+        values = residuals[run][index + window]
+        return values - values[before].mean()
+
+    def conditions(run, index):
+        part = frames[run].iloc[index + window]
+        cornering = part["lat_g"].abs()
+        return [part["rpm"][before].mean() / 500, part["rpm"][after].mean() / 500, cornering[before].mean() / 0.4, cornering[after].mean() / 0.3, part["oil_temp"].iloc[0] / 5]
+
+    onsets, control_conditions, control_paths = [], [], []
+    for run, frame in enumerate(frames):
+        brake = frame["brake"].to_numpy()
+        onsets.append([index for index in _brake_onsets(brake, window) if conditions(run, index)[0] >= 10])
+        for index in range(AIM_HZ, len(frame) - window[-1], 4):
+            if brake[index - AIM_HZ : index + 17].max() < BRAKE_ON_BAR:
+                condition = conditions(run, index)
+                if condition[0] >= 10:
+                    control_conditions.append(condition)
+                    control_paths.append(path(run, index))
+    control_conditions, control_paths = np.array(control_conditions), np.array(control_paths)
+    effect_paths, matched = [], 0
+    for run, indexes in enumerate(onsets):
+        differences = []
+        for index in indexes:
+            distance = np.linalg.norm(control_conditions - conditions(run, index), axis=1)
+            nearest = np.argsort(distance)[:3]
+            nearest = nearest[distance[nearest] <= 2]
+            if len(nearest):
+                differences.append(path(run, index) - control_paths[nearest].mean(axis=0))
+        matched += len(differences)
+        effect_paths.append(np.mean(differences, axis=0))
+    effect_paths = np.array(effect_paths)
+
+    def unmatched(shifts):
+        means = []
+        for run, (indexes, shift) in enumerate(zip(onsets, shifts)):
+            moved = (np.array(indexes) + shift) % len(frames[run])
+            means.append(np.mean([path(run, index)[after].mean() for index in _with_full_window(moved, window, len(frames[run]))]))
+        return float(np.mean(means))
+
+    placebo = [unmatched([rng.integers(3 * AIM_HZ, len(frame) - 3 * AIM_HZ) for frame in frames]) for _ in range(draws)]
+    return {
+        "change_bar": _unit_effect(effect_paths[:, after].mean(axis=1)),
+        "pre_trend_bar": _unit_effect(effect_paths[:, (window >= -10) & (window < 0)].mean(axis=1)),
+        "onsets": sum(map(len, onsets)),
+        "matched": matched,
+        "unmatched_change_bar": unmatched([0] * len(runs)),
+        "placebo_range_bar": np.quantile(placebo, [0.025, 0.975]).tolist(),
+        "window_s": (window / AIM_HZ).tolist(),
+        "effect_by_run": effect_paths.tolist(),
+    }
+
+
+def same_place_effect(runs, course, minimum_rpm=5000):
+    """Place and run fixed effects: does run that brakes harder at one place lose more pressure there?"""
+    places = np.arange(0, course["distance_m"][-1], PLACE_STEP_M)
+    columns = []
+    for run, index in zip(runs, course["index"]):
+        _, expected = fit_oil_pressure(run, 3000)
+        throttle = _rolling_mean(run.frame["throttle"], AIM_HZ // 2) / 100
+        signals = np.column_stack([run.frame["oil_pressure"] - expected, _chassis_load(run.frame), throttle, run.frame["rpm"]])
+        columns.append(np.column_stack([np.interp(places, course["distance_m"], _at_places(signal, index)) for signal in signals.T]))
+    table = np.array(columns)
+    table = table[:, (table[:, :, -1] >= minimum_rpm).all(axis=0), :-1]
+    slopes = np.array([np.linalg.lstsq(run[:, 1:], run[:, 0], rcond=None)[0] for run in _double_center(table)])
+    return {"places": int(table.shape[1]), **{f"{load}_bar_per_g": _unit_effect(slopes[:, column]) for column, load in enumerate(LOADS)}}
 
 
 def _braking_events(frame):
@@ -406,7 +527,7 @@ def oil_loss_by_place(runs, course, draws, rng):
 
 
 def _double_center(table):
-    return table - table.mean(axis=0) - table.mean(axis=1, keepdims=True) + table.mean()
+    return table - table.mean(axis=0) - table.mean(axis=1, keepdims=True) + table.mean(axis=(0, 1))
 
 
 def paired_profile_test(first, second):
@@ -600,6 +721,9 @@ def build_insights(project_root, draws=4999, seed=2026):
         "run_duration_s": {run.id: run_duration_s(run) for run in runs},
         "oil_braking": oil_pressure_under_braking(runs),
         "cornering_claim": recheck_cornering_claim(frames, [run.recording for run in runs]),
+        "oil_held_out_r2": held_out_pressure_fit(runs),
+        "oil_event_study": braking_event_study(runs, min(draws, 999), rng),
+        "oil_same_place": same_place_effect(runs, course),
         "oil_places": oil_loss_by_place(runs, course, draws, rng),
         "coasting": time_lost_coasting(runs, course, rng),
         "battery_dips": battery_dips_at_shifts(runs),

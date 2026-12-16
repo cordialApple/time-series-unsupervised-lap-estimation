@@ -109,6 +109,24 @@ class InsightFindingsTests(unittest.TestCase):
         self.assertGreater(mean["low_oil"]["braking"], 2 * mean["same_rpm"]["braking"])
         self.assertLess(self.insights["oil_places"]["same_clock_r"], 0.2)
 
+    def test_braking_improves_pressure_prediction_on_unseen_runs(self):
+        fit = self.insights["oil_held_out_r2"]
+
+        self.assertAlmostEqual(fit["rpm_and_temperature"]["mean"], 0.35, places=2)
+        self.assertAlmostEqual(fit["with_braking"]["mean"], 0.63, places=2)
+        self.assertAlmostEqual(fit["with_other_loads"]["mean"], 0.47, places=2)
+        for without, with_braking in (("rpm_and_temperature", "with_braking"), ("with_other_loads", "with_all_loads")):
+            self.assertTrue(np.all(np.array(fit[with_braking]["by_run"]) > fit[without]["by_run"]))
+
+    def test_braking_effect_holds_in_matched_and_same_place_designs(self):
+        event, place = self.insights["oil_event_study"], self.insights["oil_same_place"]
+
+        self.assertLess(event["change_bar"]["high"], 0)
+        self.assertLess(event["unmatched_change_bar"], event["placebo_range_bar"][0])
+        self.assertTrue(event["pre_trend_bar"]["low"] < 0 < event["pre_trend_bar"]["high"])
+        self.assertTrue(all(value < 0 for value in event["change_bar"]["per_unit"] + place["braking_bar_per_g"]["per_unit"]))
+        self.assertTrue(place["cornering_bar_per_g"]["low"] < 0 < place["cornering_bar_per_g"]["high"])
+
     def test_report_corrects_for_every_question(self):
         from lap_estimation.insights_report import LEDGER, render_insights_markdown
         from lap_estimation.plotting_insights import render_insight_figures

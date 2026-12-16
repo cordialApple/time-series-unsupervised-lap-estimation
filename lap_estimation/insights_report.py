@@ -70,6 +70,8 @@ def render_insights_markdown(insights):
     adjusted = {key: _p_text(values["bh"]) for key, values in corrected.items()}
     oil, places, coasting = insights["oil_braking"], insights["oil_places"], insights["coasting"]
     dips, trips, fuel, pack = insights["battery_dips"], insights["fault_trips"], insights["fuel_error"], insights["pack_resistance_ohm"]
+    fit = insights["oil_held_out_r2"]
+    event, place = insights["oil_event_study"], insights["oil_same_place"]
     claim = insights["cornering_claim"]
     old = claim["dashboard"]
     braking = oil["braking_bar_per_g"]
@@ -85,7 +87,7 @@ Five findings from {len(insights['run_ids'])} autocross runs (2023 combustion ca
 
 | | Finding | Size | p after correction |
 |---|---|---|---:|
-| 1 | Braking starves the 2023 engine of oil; cornering does not | {-braking['mean']:.1f} bar lost per g | {adjusted['oil_braking']} |
+| 1 | Oil pressure falls when the 2023 car brakes; no loss was found in cornering | {-braking['mean']:.1f} bar lost per g | {adjusted['oil_braking']} |
 | 2 | It happens at largely the same places from run to run | {places['zone_loss_share']:.0%} of the loss on {places['zone_course_share']:.0%} of the course | {adjusted['oil_places']} |
 | 3 | Runs lose time where the driver coasts | {slope['mean']:.0f}% slower per 10 points of coasting | {adjusted['coasting']} |
 | 4 | The 2 V battery dips are gear shifts | {dips['matched']} of {dips['dips']} dips | {adjusted['battery_dips']} |
@@ -101,15 +103,19 @@ Five findings from {len(insights['run_ids'])} autocross runs (2023 combustion ca
 
 With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes and intervals alongside p.
 
-## 1. Braking starves the engine of oil
+## 1. Oil pressure falls under braking
 
 ![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops {-braking['mean']:.1f} bar per g of braking (95% interval {_range_text(braking, 1, -1)}), in 8 of 8 runs. In a typical hard stop it falls to {oil['lowest_bar']:.1f} bar where {oil['expected_bar']:.1f} is expected, {oil['lowest_at_s']:.1f} s after the brakes bite.
+- **Held-out fit:** adding braking raises R² on a run left out of fitting from {fit['rpm_and_temperature']['mean']:.2f} (RPM and oil temperature) to {fit['with_braking']['mean']:.2f}, better in {sum(after > before for before, after in zip(fit['rpm_and_temperature']['by_run'], fit['with_braking']['by_run']))} of 8 runs. Against a tougher baseline that already has cornering and acceleration, it rises from {fit['with_other_loads']['mean']:.2f} to {fit['with_all_loads']['mean']:.2f}. This is prediction, not proof of cause, and was computed after the braking result was known.
+- **Matched event study:** after the brakes go on, pressure falls {-event['change_bar']['mean']:.2f} bar more than at moments matched on RPM, cornering and oil temperature (95% interval {_range_text(event['change_bar'], 2, -1)}), in 8 of 8 runs. Just before braking the two groups move together ({event['pre_trend_bar']['mean']:.2f} bar, {_range_text(event['pre_trend_bar'])}). Without matching, pressure falls {-event['unmatched_change_bar']:.2f} bar, and brake times shifted at random give {event['placebo_range_bar'][0]:.2f} to {event['placebo_range_bar'][1]:.2f}. {event['matched']} of {event['onsets']} brake onsets had a close enough match.
+- **Same place, different run:** with place and run fixed effects and throttle held constant, the run that brakes harder at a place loses more pressure there, {-place['braking_bar_per_g']['mean']:.1f} bar per g ({_range_text(place['braking_bar_per_g'], 1, -1)}). Cornering harder goes with {place['cornering_bar_per_g']['mean']:+.2f} bar per g ({_range_text(place['cornering_bar_per_g'])}), where a loss would be negative.
+- **Can this be called a cause?** The three designs agree, but this is driving data and no experiment was run. A causal reading assumes nothing else that affects oil pressure changes along with braking. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. These checks follow up the main test and are not counted as new ones.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
 - **How:** predict pressure from RPM and oil temperature, then fit what braking, cornering and acceleration each take away, run by run.
-- **Ruled out:** lifting off the throttle, falling revs and crosstalk from the brake circuit.
-- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.3 bar per g, cannot be excluded. Oil surge fits the pattern but is not proven.
+- **Ruled out as full explanation:** lifting off the throttle and falling revs. Pressing the pedal while parked leaves the reading unchanged, so crosstalk from the brake circuit is unlikely.
+- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.2 bar per g, cannot be excluded: the intervals here allow less, but another reasonable choice of controls allowed that much. Oil surge fits the pattern but is not proven.
 
 ### Why this was missed before
 

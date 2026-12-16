@@ -4,11 +4,11 @@ Five findings from 8 autocross runs (2023 combustion car) and 11 drive sessions 
 
 | | Finding | Size | p after correction |
 |---|---|---|---:|
-| 1 | Braking starves the 2023 engine of oil; cornering does not | 1.9 bar lost per g | 0.0344 |
+| 1 | Oil pressure falls when the 2023 car brakes; no loss was found in cornering | 1.9 bar lost per g | 0.0344 |
 | 2 | It happens at largely the same places from run to run | 34% of the loss on 9% of the course | 0.0011 |
 | 3 | Runs lose time where the driver coasts | 7% slower per 10 points of coasting | 0.0013 |
 | 4 | The 2 V battery dips are gear shifts | 79 of 79 dips | 0.0172 |
-| 5 | EV fault 4 trips only near 300 A and above | 11 of 30 pulls, against 0 of 79 | 0.0007 |
+| 5 | EV fault 4 trips only near 300 A and above | 11 of 30 pulls, against 0 of 79 | 0.0005 |
 
 ## How it was solved
 
@@ -20,15 +20,19 @@ Five findings from 8 autocross runs (2023 combustion car) and 11 drive sessions 
 
 With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes and intervals alongside p.
 
-## 1. Braking starves the engine of oil
+## 1. Oil pressure falls under braking
 
 ![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops 1.9 bar per g of braking (95% interval 1.6 to 2.2), in 8 of 8 runs. In a typical hard stop it falls to 1.3 bar where 3.1 is expected, 0.4 s after the brakes bite.
+- **Held-out fit:** adding braking raises R² on a run left out of fitting from 0.35 (RPM and oil temperature) to 0.63, better in 8 of 8 runs. Against a tougher baseline that already has cornering and acceleration, it rises from 0.47 to 0.63. This is prediction, not proof of cause, and was computed after the braking result was known.
+- **Matched event study:** after the brakes go on, pressure falls 0.86 bar more than at moments matched on RPM, cornering and oil temperature (95% interval 0.53 to 1.19), in 8 of 8 runs. Just before braking the two groups move together (-0.10 bar, -0.29 to 0.09). Without matching, pressure falls 1.13 bar, and brake times shifted at random give -0.17 to 0.17. 61 of 126 brake onsets had a close enough match.
+- **Same place, different run:** with place and run fixed effects and throttle held constant, the run that brakes harder at a place loses more pressure there, 2.1 bar per g (1.6 to 2.7). Cornering harder goes with +0.11 bar per g (-0.07 to 0.30), where a loss would be negative.
+- **Can this be called a cause?** The three designs agree, but this is driving data and no experiment was run. A causal reading assumes nothing else that affects oil pressure changes along with braking. Drivers lift and brake within about 0.2 s of each other, so the event study measures both together. These checks follow up the main test and are not counted as new ones.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
 - **How:** predict pressure from RPM and oil temperature, then fit what braking, cornering and acceleration each take away, run by run.
-- **Ruled out:** lifting off the throttle, falling revs and crosstalk from the brake circuit.
-- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.3 bar per g, cannot be excluded. Oil surge fits the pattern but is not proven.
+- **Ruled out as full explanation:** lifting off the throttle and falling revs. Pressing the pedal while parked leaves the reading unchanged, so crosstalk from the brake circuit is unlikely.
+- **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.2 bar per g, cannot be excluded: the intervals here allow less, but another reasonable choice of controls allowed that much. Oil surge fits the pattern but is not proven.
 
 ### Why this was missed before
 
@@ -59,7 +63,7 @@ This check is descriptive; the test of the braking effect is the one above.
 - **Found:** when a run coasts 10 points more than its own norm in a sector, that sector takes 7% longer (3 to 11%; r = 0.48).
 - **Why it matters:** no shared slow sector showed up, though that test was weak. Each run has its own weak sectors and coasting marks them, so coach from the run's own trace.
 - **How:** split the course into 10 sectors, remove each run's pace and each sector's difficulty, then compare with all 40,320 ways of pairing runs.
-- **Ruled out:** misplaced sector edges. Adding 0.5 s of edge error to unrelated runs gives r below 0.13 in 95% of trials.
+- **Ruled out:** misplaced sector edges. Adding 0.5 s of edge error to unrelated runs gives r below 0.15 in 95% of trials.
 - **Limits:** coasting may be a symptom of a mistake, not the cause. The link holds with 8, 13 and 20 sectors and for 7 of 8 choices of alignment reference. With four driving stints as the unit, p is 0.04, the lowest four stints allow. Total coasting does not predict total time.
 
 ## 4. Battery dips are gear shifts
@@ -90,9 +94,9 @@ This check is descriptive; the test of the braking effect is the one above.
 
 | Question | Car | Answer | p | p after correction |
 |---|---|---|---:|---:|
-| How much does car roll per g? | 2023 | About 0.75 deg per g | 0.000025 | 0.0006 |
-| Does each run carry its own style? | 2023 | Style follows session phase, not proven per driver | 0.000070 | 0.0007 |
-| When does fault 4 trip? | 2026 | Only in pulls reaching about 300 A | 0.000100 | 0.0007 |
+| How much does car roll per g? | 2023 | About 0.75 deg per g | 0.000025 | 0.0005 |
+| When does fault 4 trip? | 2026 | Only in pulls reaching about 300 A | 0.000050 | 0.0005 |
+| Does each run carry its own style? | 2023 | Style follows session phase, not proven per driver | 0.000070 | 0.0005 |
 | Is oil pressure lost at same places each run? | 2023 | Yes | 0.0002 | 0.0011 |
 | Do runs lose time where they coast? | 2023 | Yes, as association | 0.0003 | 0.0013 |
 | Do faster runs use more grip? | 2023 | Yes, but that is pace restated | 0.0011 | 0.0040 |
