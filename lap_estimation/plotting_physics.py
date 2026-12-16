@@ -79,7 +79,7 @@ def _lap_times(ax, runs):
         outward = -1 if row["aligned_lap_time_s"] < median else 1
         ax.annotate(f"{row['aligned_lap_time_s']:.1f}", (row["aligned_lap_time_s"], row["segment_id"]), xytext=(8 * outward, 0), textcoords="offset points", va="center", ha="right" if outward < 0 else "left", fontsize=8.5, color=INK)
     ax.annotate(f"median {median:.1f} s", (median, -0.75), xytext=(4, 0), textcoords="offset points", color=MUTED, fontsize=9, va="center")
-    ax.set(xlabel="Lap time over reference span (s)", ylabel="Run")
+    ax.set(xlabel="Span aligned to reference run (s)", ylabel="Run")
     ax.set_xlim(ordered["aligned_lap_time_s"].min() - 4, ordered["aligned_lap_time_s"].max() + 7)
     ax.set_ylim(len(ordered) - 0.4, -1.2)
 
@@ -99,7 +99,7 @@ def render_course_runs(method_root):
         _similarity_against_null(axes[1, 0], pairs, null)
         _panel_title(axes[1, 0], "c", "Every run pair beats the shuffled null")
         _lap_times(axes[1, 1], runs)
-        _panel_title(axes[1, 1], "d", "Lap time per run")
+        _panel_title(axes[1, 1], "d", "Span per run, cool-down included")
         sns.despine(fig)
     return _save(fig, method_root / "course_runs.png")
 
