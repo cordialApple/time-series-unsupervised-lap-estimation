@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from .insights import build_insights, correct_for_all_questions
+from .insights import DASHBOARD_RECORDING, build_insights, correct_for_all_questions
 from .plotting_insights import render_insight_figures
 
 
@@ -70,6 +70,8 @@ def render_insights_markdown(insights):
     adjusted = {key: _p_text(values["bh"]) for key, values in corrected.items()}
     oil, places, coasting = insights["oil_braking"], insights["oil_places"], insights["coasting"]
     dips, trips, fuel, pack = insights["battery_dips"], insights["fault_trips"], insights["fuel_error"], insights["pack_resistance_ohm"]
+    claim = insights["cornering_claim"]
+    old = claim["dashboard"]
     braking = oil["braking_bar_per_g"]
     gap = places["held_out_gap_bar"]
     slope = coasting["pct_time_per_10_points"]
@@ -84,7 +86,7 @@ Five findings from {len(insights['run_ids'])} autocross runs (2023 combustion ca
 | | Finding | Size | p after correction |
 |---|---|---|---:|
 | 1 | Braking starves the 2023 engine of oil; cornering does not | {-braking['mean']:.1f} bar lost per g | {adjusted['oil_braking']} |
-| 2 | It happens at the same places every run | {places['zone_loss_share']:.0%} of the loss on {places['zone_course_share']:.0%} of the course | {adjusted['oil_places']} |
+| 2 | It happens at largely the same places from run to run | {places['zone_loss_share']:.0%} of the loss on {places['zone_course_share']:.0%} of the course | {adjusted['oil_places']} |
 | 3 | Runs lose time where the driver coasts | {slope['mean']:.0f}% slower per 10 points of coasting | {adjusted['coasting']} |
 | 4 | The 2 V battery dips are gear shifts | {dips['matched']} of {dips['dips']} dips | {adjusted['battery_dips']} |
 | 5 | EV fault 4 trips only near 300 A and above | {trips['above'][0]} of {trips['above'][1]} pulls, against {trips['below'][0]} of {trips['below'][1]} | {adjusted['fault_trips']} |
@@ -101,7 +103,7 @@ With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes an
 
 ## 1. Braking starves the engine of oil
 
-![Oil pressure](figures/insight-oil-pressure.png)
+![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops {-braking['mean']:.1f} bar per g of braking (95% interval {_range_text(braking, 1, -1)}), in 8 of 8 runs. In a typical hard stop it falls to {oil['lowest_bar']:.1f} bar where {oil['expected_bar']:.1f} is expected, {oil['lowest_at_s']:.1f} s after the brakes bite.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
@@ -109,12 +111,27 @@ With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes an
 - **Ruled out:** lifting off the throttle, falling revs and crosstalk from the brake circuit.
 - **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.3 bar per g, cannot be excluded. Oil surge fits the pattern but is not proven.
 
+### Why this was missed before
+
+![Why it was missed](figures/insight-oil-missed.png)
+
+The [telemetry pipeline](https://github.com/cordialApple/tiger-racing-telemetry-pipeline) dashboard saw these pressure dips first, in the same recordings, but blamed cornering. Its recording {DASHBOARD_RECORDING} numbers reproduce exactly: {old['seconds']} seconds of low oil at 8,000+ rpm, with 1-second peaks averaging {old['low_oil']['raw_lateral']:.2f} g lateral against {old['whole_session']['raw_lateral']:.2f} g for the session.
+
+- **Wrong comparison.** The session average includes idling. Other 8,000+ rpm seconds in that recording average {old['same_rpm']['raw_lateral']:.2f} g, so high lateral g marks hard driving, not low oil.
+- **Sign dropped, sensor tilted.** The dashboard used absolute g, so braking and accelerating looked alike: raw inline peaks are {claim['mean']['low_oil']['raw_inline']:.2f} g in low-oil seconds and {claim['mean']['same_rpm']['raw_inline']:.2f} g in others. Keeping the sign alone splits them, {claim['mean']['low_oil']['raw_braking']:.2f} against {claim['mean']['same_rpm']['raw_braking']:.2f} g. Undoing the {insights['logger_mount_deg']:.0f} degree turn as well widens the gap: across {len(claim['recordings'])} recordings, low-oil seconds peak at {claim['mean']['low_oil']['braking']:.2f} g of braking against {claim['mean']['same_rpm']['braking']:.2f} g; cornering is level at {claim['mean']['low_oil']['cornering']:.2f} against {claim['mean']['same_rpm']['cornering']:.2f}.
+- **No shared position.** There is no GPS. By clock time, losses barely match between runs (r = {places['same_clock_r']:.2f}). Lined up by place they do (r = {places['repeatability_r']:.2f}).
+- **Different question here.** This repository's first eight methods searched for repeated laps and never used the oil pressure channel.
+
+This check is descriptive; the test of the braking effect is the one above.
+
 ## 2. It happens at the same places
 
-- **Found:** one run's pressure loss along the course matches the other seven (r = {places['repeatability_r']:.2f}; chance stays under {places['null_q95']:.2f}). About {len(places['zones'])} short zones, {places['zone_course_share']:.0%} of the course, hold {places['zone_loss_share']:.0%} of the loss.
+![Where pressure is lost](figures/insight-oil-map.png)
+
+- **Found:** one run's pressure loss along the course matches the other seven (r = {places['repeatability_r']:.2f}; 95% of chance alignments stay under {places['null_q95']:.2f}). About {len(places['zones'])} short zones, {places['zone_course_share']:.0%} of the course, hold {places['zone_loss_share']:.0%} of the loss.
 - **Check on unseen runs:** zones picked from seven runs predict the eighth. Loss is {gap['mean']:.1f} bar larger inside them ({_range_text(gap, 1)}), in 8 of 8 runs.
 - **How:** line runs up by yaw rate, rebuild a course map without GPS, then slide each run around the course to see what chance gives.
-- **Limits:** this locates finding 1; it is not a second cause. The number of zones depends on the cut-off, and map scale is uncertain by about 15%.
+- **Limits:** this locates finding 1; it is not a second cause. The number of zones depends on the cut-off, map scale is uncertain by about 15%, and the map may be mirrored.
 
 ## 3. Time is lost where the driver coasts
 

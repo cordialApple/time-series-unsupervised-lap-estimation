@@ -96,6 +96,19 @@ class InsightFindingsTests(unittest.TestCase):
         self.assertEqual(trips["below"], [0, 79])
         self.assertEqual(trips["above"], [11, 30])
 
+    def test_cornering_claim_reproduces_and_fails_like_for_like(self):
+        claim = self.insights["cornering_claim"]
+        old, mean = claim["dashboard"], claim["mean"]
+
+        self.assertEqual(old["seconds"], 28)
+        self.assertAlmostEqual(old["low_oil"]["raw_lateral"], 1.24, places=2)
+        self.assertAlmostEqual(old["whole_session"]["raw_lateral"], 0.53, places=2)
+        self.assertLess(abs(mean["low_oil"]["cornering"] - mean["same_rpm"]["cornering"]), 0.05)
+        self.assertLess(abs(mean["low_oil"]["raw_inline"] - mean["same_rpm"]["raw_inline"]), 0.05)
+        self.assertGreater(mean["low_oil"]["raw_braking"], 2 * mean["same_rpm"]["raw_braking"])
+        self.assertGreater(mean["low_oil"]["braking"], 2 * mean["same_rpm"]["braking"])
+        self.assertLess(self.insights["oil_places"]["same_clock_r"], 0.2)
+
     def test_report_corrects_for_every_question(self):
         from lap_estimation.insights_report import LEDGER, render_insights_markdown
         from lap_estimation.plotting_insights import render_insight_figures

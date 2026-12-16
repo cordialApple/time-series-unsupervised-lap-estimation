@@ -27,6 +27,9 @@ DIP_VOLTS = 0.7
 FAULT_CODE = 4
 HARD_PULL_A = 200
 TRIP_CURRENT_A = 300
+DASHBOARD_RPM = 8000
+DASHBOARD_DIP_BAR = 1.5
+DASHBOARD_RECORDING = 7
 OIL_KNOTS = np.array([3000, 5000, 7500, 10000, 13000], dtype=float)[:, None]
 
 AIM_CHANNELS = {
@@ -146,18 +149,21 @@ def _launch_sample(long_g, start):
     return first + int(quiet[-1]) + 1 if len(quiet) else first
 
 
-def load_course_runs(project_root):
+def load_aim_sessions(project_root):
     frames = _load_aim_frames(project_root)
     segments = [(number, start, stop) for number, frame in frames.items() for start, stop in segment_runs(frame["yaw"], AIM_HZ)]
     segments.sort(key=lambda segment: (frames[segment[0]].attrs["clock_s"], segment[1]))
-    mount_deg = _level_accelerometer(frames, segments)
+    return frames, segments, _level_accelerometer(frames, segments)
+
+
+def cut_course_runs(frames, segments):
     recordings = [number for number, _, _ in segments]
     runs = []
     for index, (number, start, stop) in enumerate(segments):
         repeat = "ab"[recordings[:index].count(number)] if recordings.count(number) > 1 else ""
         launch = _launch_sample(frames[number]["long_g"], start)
         runs.append(CourseRun(f"{number}{repeat}", number, frames[number].iloc[launch:stop].reset_index(drop=True)))
-    return runs, mount_deg
+    return runs
 
 
 def run_duration_s(run):
@@ -224,6 +230,44 @@ def oil_pressure_under_braking(runs):
         "window_s": (window / AIM_HZ).tolist(),
         "measured_by_run": np.array(measured).tolist(),
         "expected_by_run": np.array(expected).tolist(),
+    }
+
+
+def _peaks_by_second(frame):
+    second = np.arange(len(frame)) // AIM_HZ
+    peaks = pd.DataFrame(
+        {
+            "raw_lateral": frame["lateral"].abs(),
+            "raw_inline": frame["inline"].abs(),
+            "raw_braking": np.clip(frame["inline"], 0, None),
+            "cornering": frame["lat_g"].abs(),
+            "braking": np.clip(-frame["long_g"], 0, None),
+        }
+    ).groupby(second).max()
+    revving = frame["rpm"].groupby(second).mean() >= DASHBOARD_RPM
+    dipping = revving & (frame["oil_pressure"].groupby(second).min() < DASHBOARD_DIP_BAR)
+    return peaks, dipping, revving & ~dipping
+
+
+def recheck_cornering_claim(frames, recordings):
+    """Earlier dashboard compared low-oil seconds with whole-session averages. Compare with other high-rpm seconds too."""
+    recordings = sorted(set(recordings))
+    means = {"low_oil": [], "same_rpm": [], "whole_session": []}
+    seconds = []
+    for number in recordings:
+        peaks, dipping, steady = _peaks_by_second(frames[number])
+        seconds.append(int(dipping.sum()))
+        means["low_oil"].append(peaks[dipping].mean())
+        means["same_rpm"].append(peaks[steady].mean())
+        means["whole_session"].append(peaks.mean())
+    tables = {group: pd.DataFrame(rows) for group, rows in means.items()}
+    row = recordings.index(DASHBOARD_RECORDING)
+    return {
+        "recordings": recordings,
+        "low_oil_seconds": seconds,
+        "dashboard": {"seconds": seconds[row], **{group: table.iloc[row].to_dict() for group, table in tables.items()}},
+        "by_recording": {group: table.to_dict("list") for group, table in tables.items()},
+        "mean": {group: table.mean().to_dict() for group, table in tables.items()},
     }
 
 
@@ -324,14 +368,17 @@ def _repeatability(profiles):
 
 def oil_loss_by_place(runs, course, draws, rng):
     grid = np.arange(0, course["distance_m"][-1], PLACE_STEP_M)
-    deficit = []
+    deficit, shortfalls = [], []
     for run, index in zip(runs, course["index"]):
         _, expected = fit_oil_pressure(run, 3000)
         shortfall = gaussian_filter1d(expected - run.frame["oil_pressure"], 2)
+        shortfalls.append(shortfall)
         deficit.append(np.interp(grid, course["distance_m"], _at_places(shortfall, index)))
     deficit = np.array(deficit)
     observed = _repeatability(deficit)
     null = np.array([_repeatability(np.array([np.roll(row, rng.integers(deficit.shape[1])) for row in deficit])) for _ in range(draws)])
+    shared = int(course["index"][:, -1].min())
+    same_clock = np.array([shortfall[:shared] for shortfall in shortfalls])
     inside_minus_outside = []
     for held_out in range(len(deficit)):
         zone = np.delete(deficit, held_out, axis=0).mean(axis=0) >= ZONE_DEFICIT_BAR
@@ -344,6 +391,7 @@ def oil_loss_by_place(runs, course, draws, rng):
     loss = np.clip(deficit, 0, None)
     return {
         "repeatability_r": observed,
+        "same_clock_r": _repeatability(same_clock),
         "null_q95": float(np.quantile(null, 0.95)),
         "p_value": float((1 + np.sum(null >= observed)) / (1 + draws)),
         "held_out_gap_bar": _unit_effect(inside_minus_outside),
@@ -542,7 +590,8 @@ def pack_resistance(sessions, horizon=EV_HZ):
 
 def build_insights(project_root, draws=4999, seed=2026):
     rng = np.random.default_rng(seed)
-    runs, mount_deg = load_course_runs(project_root)
+    frames, segments, mount_deg = load_aim_sessions(project_root)
+    runs = cut_course_runs(frames, segments)
     course = build_course(runs)
     sessions = load_ev_sessions(project_root)
     return {
@@ -550,6 +599,7 @@ def build_insights(project_root, draws=4999, seed=2026):
         "logger_mount_deg": mount_deg,
         "run_duration_s": {run.id: run_duration_s(run) for run in runs},
         "oil_braking": oil_pressure_under_braking(runs),
+        "cornering_claim": recheck_cornering_claim(frames, [run.recording for run in runs]),
         "oil_places": oil_loss_by_place(runs, course, draws, rng),
         "coasting": time_lost_coasting(runs, course, rng),
         "battery_dips": battery_dips_at_shifts(runs),

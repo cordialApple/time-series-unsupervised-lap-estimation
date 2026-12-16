@@ -5,7 +5,7 @@ Five findings from 8 autocross runs (2023 combustion car) and 11 drive sessions 
 | | Finding | Size | p after correction |
 |---|---|---|---:|
 | 1 | Braking starves the 2023 engine of oil; cornering does not | 1.9 bar lost per g | 0.0344 |
-| 2 | It happens at the same places every run | 34% of the loss on 9% of the course | 0.0011 |
+| 2 | It happens at largely the same places from run to run | 34% of the loss on 9% of the course | 0.0011 |
 | 3 | Runs lose time where the driver coasts | 7% slower per 10 points of coasting | 0.0013 |
 | 4 | The 2 V battery dips are gear shifts | 79 of 79 dips | 0.0172 |
 | 5 | EV fault 4 trips only near 300 A and above | 11 of 30 pulls, against 0 of 79 | 0.0007 |
@@ -22,7 +22,7 @@ With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes an
 
 ## 1. Braking starves the engine of oil
 
-![Oil pressure](figures/insight-oil-pressure.png)
+![Oil pressure in braking](figures/insight-oil-braking.png)
 
 - **Found:** above 5,000 rpm, oil pressure drops 1.9 bar per g of braking (95% interval 1.6 to 2.2), in 8 of 8 runs. In a typical hard stop it falls to 1.3 bar where 3.1 is expected, 0.4 s after the brakes bite.
 - **Why it matters:** bearings see near-idle pressure at about 8,000 rpm. Check the fore-aft baffle, pickup position and oil level first. Make the low-pressure alarm depend on RPM.
@@ -30,12 +30,27 @@ With 8 runs the smallest possible sign-flip p is 0.0078, so read effect sizes an
 - **Ruled out:** lifting off the throttle, falling revs and crosstalk from the brake circuit.
 - **Limits:** the planned test was for cornering, and it failed; braking was a planned follow-up. A small cornering loss, up to about 0.3 bar per g, cannot be excluded. Oil surge fits the pattern but is not proven.
 
+### Why this was missed before
+
+![Why it was missed](figures/insight-oil-missed.png)
+
+The [telemetry pipeline](https://github.com/cordialApple/tiger-racing-telemetry-pipeline) dashboard saw these pressure dips first, in the same recordings, but blamed cornering. Its recording 7 numbers reproduce exactly: 28 seconds of low oil at 8,000+ rpm, with 1-second peaks averaging 1.24 g lateral against 0.53 g for the session.
+
+- **Wrong comparison.** The session average includes idling. Other 8,000+ rpm seconds in that recording average 1.17 g, so high lateral g marks hard driving, not low oil.
+- **Sign dropped, sensor tilted.** The dashboard used absolute g, so braking and accelerating looked alike: raw inline peaks are 0.97 g in low-oil seconds and 0.93 g in others. Keeping the sign alone splits them, 0.72 against 0.30 g. Undoing the 37 degree turn as well widens the gap: across 7 recordings, low-oil seconds peak at 0.86 g of braking against 0.28 g; cornering is level at 1.01 against 1.05.
+- **No shared position.** There is no GPS. By clock time, losses barely match between runs (r = 0.13). Lined up by place they do (r = 0.65).
+- **Different question here.** This repository's first eight methods searched for repeated laps and never used the oil pressure channel.
+
+This check is descriptive; the test of the braking effect is the one above.
+
 ## 2. It happens at the same places
 
-- **Found:** one run's pressure loss along the course matches the other seven (r = 0.65; chance stays under 0.09). About 8 short zones, 9% of the course, hold 34% of the loss.
+![Where pressure is lost](figures/insight-oil-map.png)
+
+- **Found:** one run's pressure loss along the course matches the other seven (r = 0.65; 95% of chance alignments stay under 0.09). About 8 short zones, 9% of the course, hold 34% of the loss.
 - **Check on unseen runs:** zones picked from seven runs predict the eighth. Loss is 1.3 bar larger inside them (0.9 to 1.6), in 8 of 8 runs.
 - **How:** line runs up by yaw rate, rebuild a course map without GPS, then slide each run around the course to see what chance gives.
-- **Limits:** this locates finding 1; it is not a second cause. The number of zones depends on the cut-off, and map scale is uncertain by about 15%.
+- **Limits:** this locates finding 1; it is not a second cause. The number of zones depends on the cut-off, map scale is uncertain by about 15%, and the map may be mirrored.
 
 ## 3. Time is lost where the driver coasts
 
