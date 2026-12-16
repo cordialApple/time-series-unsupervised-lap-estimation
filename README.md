@@ -1,43 +1,61 @@
 # Lap estimation experiments
 
-> 53.5 logged minutes across 39 recordings; 25 are long enough for recurrence evidence (15 from 2026, 10 from 2023). Eight methods rank seven top-ranked recordings for labeling. Eight 2023 driving runs trace one course, so laps recur across recordings (67.5 to 88.8 s from launch to finish braking); a null-calibrated detector finds no lap recurrence inside any recording. No lap is checked against timing truth.
+> Formula SAE telemetry from two cars: 53.5 logged minutes across 39 recordings. Searching it for laps led to a repeatable fault: the 2023 engine loses oil pressure when the car brakes, at largely the same places on the course from run to run.
 
-## What the telemetry says about the cars
+## Braking starves the engine of oil
 
-Five findings held up after correction for all 22 questions asked. Read [reports/insights.md](reports/insights.md) for evidence, process and limits.
+![Oil pressure in braking](reports/figures/insight-oil-braking.png)
 
-1. **Braking starves the 2023 engine of oil:** 1.9 bar lost per g, in 8 of 8 runs. Cornering shows no loss.
-2. **It happens at the same places every run:** about 9% of the course holds 34% of the loss.
-3. **Runs lose time where the driver coasts:** 10 points more coasting goes with a 7% slower sector.
-4. **The 2 V battery dips are gear shifts:** 79 of 79 match a button press.
-5. **EV fault 4 is a high-current trip:** 11 of 30 pulls reaching 300 A tripped, against 0 of 79 below.
+Above 5,000 rpm, oil pressure drops **1.9 bar per g of braking** (95% interval 1.6 to 2.2), in 8 of 8 runs. In a typical hard stop it falls to 1.3 bar where 3.1 is expected, with the engine still near 8,000 rpm. Cornering shows no measurable loss. Check the fore-aft baffle, pickup position and oil level first. Oil surge fits the pattern but is not proven.
 
-![Oil pressure](reports/figures/insight-oil-pressure.png)
+![Where pressure is lost](reports/figures/insight-oil-map.png)
+
+The car had no GPS, so this map is rebuilt from yaw rate and acceleration. Eight short zones, 9% of the course, hold 34% of the pressure loss. One run's loss pattern matches the other seven (r = 0.65; 95% of chance alignments stay under 0.09). Scale is a rough estimate, and the map may be mirrored.
+
+## Why this was missed before
+
+![Why it was missed](reports/figures/insight-oil-missed.png)
+
+An earlier [telemetry dashboard](https://github.com/cordialApple/tiger-racing-telemetry-pipeline) saw the same pressure dips in the same recordings, but blamed cornering. Two mistakes there hid the cause, and two gaps kept it from being found elsewhere:
+
+1. **Wrong comparison.** In recording 7, lateral g in low-oil seconds peaked at 1.24 g on average, against 0.53 g for the whole session, which includes idling. Other seconds above 8,000 rpm peaked at 1.17 g. High lateral g marks hard driving, not low oil.
+2. **Sign dropped, sensor tilted.** The dashboard used absolute g, so braking and accelerating looked alike. The logger also sits turned 37 degrees in the car, which mixes braking with cornering. With both fixed, across seven recordings, braking peaks at 0.86 g in low-oil seconds against 0.28 g in others, while cornering is level (chart above).
+3. **No shared position.** There is no GPS. By clock time, runs barely agree on where pressure drops (r = 0.13). Lined up by place, they do (r = 0.65).
+4. **Different question here.** This repository's first eight methods looked for repeated laps and never used the oil pressure channel.
+
+## Other findings
+
+| Finding | Evidence |
+|---|---|
+| Runs lose time where the driver coasts | 10 points more coasting goes with a 7% slower sector; association, not proven cause |
+| The 2 V battery dips are gear shifts | 79 of 79 dips match a button press |
+| EV fault 4 is a high-current trip | 11 of 30 pulls reaching 300 A tripped, against 0 of 79 below |
+
+All five findings stay below 0.05 after false-discovery-rate correction for all 22 questions asked. Oil under braking is closest to the line (0.034), limited by having only eight runs. [reports/insights.md](reports/insights.md) has tests, limits and the claims that failed.
 
 ## Lap findings
 
-### 2026
-
-Fusion ranks four of 15 evidence-covered recordings for review, about the top third by construction. Held-out DTW matches the signal-derived period 50% of the time (recording-level bootstrap 0–100%, 16 pairs from three recordings), which is chance. Nine of 13 rank-1 signal periods sit at the search ceiling, and the only cross-recording agreement (five of 11 recordings near 16 s) sits at the 15 s search floor. Against a block-shuffle null, motor speed recurs at p < 0.05 in one of eight driving recordings by distance and three of nine by time, while the same test flags 25% and 20% of unrelated segments, so neither share is distinguishable from false positives. No 2026 lap boundary is verified.
-
-![Null calibration](reports/figures/physics-null-calibration.png)
+No method found back-to-back laps inside a recording, and no lap is checked against timing truth.
 
 ### 2023
 
-Fusion ranks three of 10 evidence-covered recordings for review, again about the top third by construction. Five of eight non-control recordings share a period near 45 s and two more sit near half of it, a likely harmonic, but the calibrated yaw-rate test confirms it in none of eight driving recordings. Eight driving runs segmented from seven recordings trace the same heading profile: pairwise yaw-rate correlation after pace and offset alignment has median 0.83 and minimum 0.73, against a shuffled-run null that peaks at 0.47, and all 28 pairs beat the null. Each recording holds one run (two in the longest), so the lap is the run. Launch to finish braking takes 67.5 to 88.8 s; the aligned spans of 80.1–108.5 s include cool-down. Held-out DTW reaches 70% (bootstrap 50–90%, 20 pairs from two recordings), which still includes chance, and elapsed time is inferred at 20 Hz. No 2023 lap is checked against timing truth.
+Eight driving runs trace one course, so the lap is the run itself: 67.5 to 88.8 s from launch to finish braking. All 28 run pairs beat a shuffled-run null (median yaw-rate correlation 0.83; the null peaks at 0.47). Knowing the runs share one course is what made the oil map possible.
 
 ![2023 course runs](reports/figures/2023-course-runs.png)
 
-Bottom line: no recording contains repeated laps. In 2023 the lap unit is the run itself and runs align across recordings; 2026 recordings are too short and too thin in channels to tell.
+### 2026
+
+Recordings are too short and too thin in channels to tell. Motor speed seems to recur in one of eight driving recordings by distance and three of nine by time, but the same test also flags 25% and 20% of unrelated segments. See the [null calibration](reports/figures/physics-null-calibration.png).
 
 ## Immediate impact
 
-1. **Label seven top-ranked recordings next.** Dependency-aware fusion covers 25 recordings and marks four 2026 plus three 2023 sessions; 14 other recordings are too short. Signal and correlation share one autocorrelation and DTW borrows the signal period, so this is one evidence source and a priority order, not a detection count.
-2. **Do not trust the signal review flag yet.** It fires on 25% of four controls versus 44% of nine driving recordings in 2026, and on 50% of two controls versus 12.5% of eight in 2023. Its `cycle_count >= 2` gate never rejects because lag is capped at half the duration.
-3. **Read learned-model negatives as untuned.** Masked-reconstruction embeddings collapse to effective rank 1.03 of 8 because the encoder pools over time; contrastive (3.3 and 4.3) and autoencoder (4.0 and 6.3) codes do not collapse.
-4. **Keep simple baselines.** One untuned autoencoder loses to PCA; one untuned GRU (16 hidden units, 20 epochs, no early stopping) loses to persistence on both held-out cohorts.
-5. **Interpolate isolated gaps only.** Short gaps are recoverable enough for sensitivity work. Half-second gaps are unreliable, especially in 2023 inertial signals.
-6. **Do not stratify on clusters yet.** One cluster holds 95% of 2026 windows and 67% of 2023 windows and mixes controls with driving.
+1. **Inspect 2023 oil pickup and baffling.** Make the low-pressure alarm depend on RPM.
+2. **Correct the logger angle before using 2023 acceleration.** Raw axes mix braking with cornering.
+3. **Cap EV current just under 300 A as a test** and see if fault 4 stops.
+4. **Label seven top-ranked recordings next** if lap truth is needed. The ranking is a priority order, not a detection count.
+5. **Keep simple baselines.** The untuned autoencoder loses to PCA, and the untuned GRU loses to persistence on both cohorts.
+
+Method-level evidence, including failed models and cluster checks, is in [reports/findings.md](reports/findings.md).
 
 ## What it is
 
@@ -102,7 +120,7 @@ tests/                        data, method, notebook, plotting, reporting contra
 tools/build_notebooks.py      deterministic notebook generator
 tools/build_physics_laps.py   null-calibrated distance and heading lap detector
 tools/build_reports.py        deterministic findings generator
-tools/build_insights.py       car findings, figures and corrected p-values
+tools/build_insights.py       car findings, oil charts and corrected p-values
 ```
 
 ## Reports
