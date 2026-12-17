@@ -1,39 +1,41 @@
 # Lap estimation experiments
 
-> Reproducible 2023 and 2026 telemetry experiments that prioritize seven labeling sessions across 39 recordings, expose three weak modeling paths, and preserve honest limits around missing lap truth.
+> Telemetry experiments on two Formula SAE cars, a 2023 combustion car and a 2026 electric car, across 39 recordings with no GPS or lap times.
 
-## Lap findings
+![2023 course map, colored by oil pressure loss](reports/figures/insight-oil-map.png)
 
-### 2026
+Eight 2023 runs on one course, rebuilt without GPS from yaw rate and acceleration. Scale is approximate and the map may be mirrored.
 
-We found plausible repeating driving behavior in four of 15 evidence-covered recordings. Signal and DTW scores correlate strongly at `rho = 0.80`, but held-out DTW matches the signal-derived period only 50% of the time. Useful review candidates exist; no 2026 lap boundary is verified.
+![Oil pressure after the brakes go on](reports/figures/insight-oil-braking.png)
 
-![2026 fusion evidence](reports/figures/2026-fusion-components.png)
-
-### 2023
-
-We found plausible inertial recurrence in three of 10 evidence-covered recordings. Held-out DTW reaches a 70% match rate, but signal processing flags only 12.5% of non-control recordings and elapsed time is inferred at 20 Hz. Useful review candidates exist; no 2023 lap boundary is verified.
-
-Bottom line: both cohorts contain repeatable structure worth labeling, but neither contains enough independent truth to claim discovered laps.
-
-## Immediate impact
-
-1. **Label seven priority recordings next.** Dependency-aware fusion covers 25 recordings with sufficient recurrence evidence and selects four 2026 plus three 2023 sessions for manual boundary review; 14 other recordings lack complete fusion coverage.
-2. **Learned similarity signal was poor.** Masked-reconstruction embeddings collapse to effective rank 1.03 of 8 in both cohorts.
-3. **Keep simple baselines.** Autoencoder reconstruction loses to PCA; GRU next-sample prediction loses to persistence on both held-out cohorts.
-4. **Interpolate isolated gaps only.** Short gaps are recoverable enough for sensitivity work. Half-second gaps are unreliable, especially in 2023 inertial signals.
-5. **Unsupervised regimes stratify well.** Both cohorts produce stable three-cluster operating regimes. They are useful analysis strata, not inferred laps.
+Above 5,000 rpm, oil pressure falls **1.9 bar per g of braking** (95% CI 1.6 to 2.2, 8 of 8 runs).
 
 ## What it is
 
-Two separate nine-notebook studies of recurrence and segmentation in Formula SAE telemetry:
+Nine notebooks per car that look for repeated laps:
 
-- **2026 EV drive day:** 26 source paths, 21 unique SHA256 recordings, 19.8 logged minutes at 10 Hz.
-- **2023 AiM event:** 18 unique recordings, 33.7 logged minutes at 20 Hz.
+- **2023:** combustion car, AiM logger, 18 recordings, 33.7 minutes at 20 Hz.
+- **2026:** electric car, CAN logger, 21 recordings, 19.8 minutes at 10 Hz.
 
-Eight methods run independently: signal processing, DTW, correlation, learned embeddings, autoencoders, contrastive learning, sequence models, and unsupervised clustering. Ninth notebook compares methods and builds family-aware fusion.
+## Findings
 
-Start with [reports/README.md](reports/README.md) for visual summaries, then [reports/findings.md](reports/findings.md) for evidence, interpretation, action, and source separation.
+- **Braking drives the oil pressure loss.** Pressure falls 0.86 bar more after brake onset than at matched moments (difference in differences, 95% CI 0.53 to 1.19). Drivers lift as they brake, so part of that may be throttle.
+- **The effect holds at the same place on course.** Place and run fixed effects give 2.1 bar per g with throttle held constant. Cornering shows no measurable loss.
+- **Braking predicts unseen runs.** Adding it raises held-out R² from 0.35 to 0.63.
+- **A 2023 lap is one whole run.** Runs take 67.5 to 88.8 s. No 2026 recording clearly shows laps.
+- **Coasting marks lost time.** Sectors with 10 points more coasting run 7% slower.
+- **2023 battery dips are gear shifts.** All 79 match a button press.
+- **EV fault 4 is a high-current trip.** 11 of 30 pulls reaching 300 A tripped, 0 of 79 below.
+
+Tests and limits: [car](reports/insights.md), [laps and methods](reports/findings.md).
+
+## Immediate impact
+
+1. **Inspect the 2023 oil level, baffle and pickup.**
+2. **Correct the 37 degree logger angle** before using 2023 acceleration.
+3. **Cap EV motor current just under 300 A** and see if fault 4 stops.
+4. **Label laps by hand in the seven top-ranked recordings.**
+5. **Keep simple baselines.** PCA and persistence beat the untuned autoencoder and GRU.
 
 ## Notebook order
 
@@ -50,7 +52,7 @@ Start with [reports/README.md](reports/README.md) for visual summaries, then [re
 ## Architecture
 
 ```text
-2023/*.csv                    Drive Day 7_18/**/*.csv
+2023_drive_data/*.csv         2026_drive_data/**/*.csv
     │                                  │
     └──────────────┬───────────────────┘
                    ▼
@@ -76,8 +78,8 @@ Start with [reports/README.md](reports/README.md) for visual summaries, then [re
 ## Project structure
 
 ```text
-2023/                         raw 2023 AiM exports
-Drive Day 7_18/               raw 2026 CAN exports
+2023_drive_data/              raw 2023 AiM exports
+2026_drive_data/              raw 2026 CAN exports
 lap_estimation/               adapters, experiments, integration, plots, reports
 notebooks/aim_2023/           nine executed 2023 notebooks
 notebooks/drive_day_2026/     nine executed 2026 notebooks
@@ -85,26 +87,24 @@ artifacts/<cohort>/<method>/  metrics, predictions, models, diagnostic PNGs
 reports/                      curated findings, profiles, shareable figures
 tests/                        data, method, notebook, plotting, reporting contracts
 tools/build_notebooks.py      deterministic notebook generator
+tools/build_physics_laps.py   null-calibrated distance and heading lap detector
 tools/build_reports.py        deterministic findings generator
+tools/build_insights.py       car findings, oil charts and corrected p-values
 ```
 
 ## Reports
 
 - [Report index](reports/README.md)
-- [Actionable findings](reports/findings.md)
-- [Machine-readable findings](reports/findings.json)
-- [2026 cohort profile](reports/profile-2026.md)
-- [2023 cohort profile](reports/profile-2023.md)
-- [2026 executed comparison](notebooks/drive_day_2026/09_comparison_report.ipynb)
-- [2023 executed comparison](notebooks/aim_2023/09_comparison_report.ipynb)
+- [Car insights](reports/insights.md)
+- [Method findings](reports/findings.md)
 
 ## Data contracts
 
-2026 source timestamps remain unchanged and provide elapsed time directly. Five duplicate files across driver folders remain one recording with multiple aliases; driver attribution stays ambiguous.
+2026 files carry their own timestamps. Five are copies filed under a second driver, so each counts once and its driver is unknown.
 
-2023 source `Time` fields are blank. Adapter validates metadata, units, row width, sample rate, and declared duration, then generates `elapsed_s = sample_index / 20` in memory. Raw CSVs stay unchanged. Wheel-speed channels are constant zero; `VerticalAcc` carries a large uncorrected offset.
+The 2023 `Time` column is blank, so elapsed time is `sample_index / 20`. Wheel speeds read zero and `VerticalAcc` has a large offset. Raw `InlineAcc` and `LateralAcc` mix braking with cornering; `lap_estimation/insights.py` corrects the logger angle.
 
-Cohorts never pool observations or raw scores. Recording-level splits prevent overlapping windows from leaking across train, validation, and test.
+The two cars are never pooled, and train, validation, and test split by recording.
 
 ## Run
 
@@ -112,14 +112,14 @@ Cohorts never pool observations or raw scores. Recording-level splits prevent ov
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\python.exe tools\build_notebooks.py
+.venv\Scripts\python.exe tools\build_physics_laps.py
 .venv\Scripts\python.exe tools\build_reports.py
+.venv\Scripts\python.exe tools\build_insights.py
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Run generated notebooks from repository root or either cohort notebook folder. Notebook 9 reads completed artifacts without retraining.
+Run notebooks from the repo root or their own folder. Notebook 9 reads saved artifacts and does not retrain.
 
 ## Evidence limit
 
-No independent lap boundaries, start-line beacon, GPS position, or official timing truth exist. Outputs are recurrence review candidates, representation diagnostics, and operating regimes. None are verified laps.
-
-Interpolation never extrapolates or creates higher-frequency information. RPM integration estimates shaft revolutions, not distance. Electrical integration is an energy proxy. Yaw and acceleration integrals are drift-prone relative-motion proxies.
+No lap here is verified. The data has no GPS, start-line beacon, or official timing.
