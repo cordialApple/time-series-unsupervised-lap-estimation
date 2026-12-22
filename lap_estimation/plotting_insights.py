@@ -120,13 +120,14 @@ def render_battery_dips(insights, output_path):
     dips = insights["battery_dips"]
     with _style(), sns.plotting_context("paper", font_scale=1.1):
         fig, ax = plt.subplots(figsize=(6.4, 4.2), constrained_layout=True)
-        for trace in dips["trace_by_run"]:
-            ax.plot(dips["window_s"], trace, color=BLUE, alpha=0.3, linewidth=1.1)
-        ax.plot(dips["window_s"], np.mean(dips["trace_by_run"], axis=0), color=BLUE, linewidth=2.6)
+        for index, trace in enumerate(dips["trace_by_run"]):
+            ax.plot(dips["window_s"], trace, color=BLUE, alpha=0.3, linewidth=1.1, label="_" if index else "each run")
+        ax.plot(dips["window_s"], np.mean(dips["trace_by_run"], axis=0), color=BLUE, linewidth=2.6, label="average")
         ax.axvline(0, color=MUTED, linewidth=1.0, linestyle=":")
         _label(ax, "button pressed", (0, ax.get_ylim()[0]), MUTED, xytext=(-6, 6), textcoords="offset points", ha="right")
         ax.set(xlabel="Time from button press (s)", ylabel="Battery voltage change (V)")
-        _title(ax, "Every in-run voltage dip sits on a shift-button press (thin lines = runs)")
+        _legend_below(ax)
+        _title(ax, "Every In-Run Voltage Dip Sits on a Shift-Button Press")
         sns.despine(fig)
     return _save(fig, output_path)
 
