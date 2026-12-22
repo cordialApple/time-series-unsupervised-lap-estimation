@@ -14,8 +14,8 @@ def _title(ax, text):
     ax.set_title(text, loc="left", fontweight="bold", fontsize=10.5, pad=9)
 
 
-def _legend_below(ax):
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=2)
+def _legend_below(ax, columns=2):
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.16), ncol=columns)
 
 
 def _label(ax, text, position, color=INK, **kwargs):
@@ -29,16 +29,16 @@ def render_oil_braking(insights, output_path):
     with _style(), sns.plotting_context("paper", font_scale=1.1):
         fig, ax = plt.subplots(figsize=(7.2, 4.6), constrained_layout=True)
         ax.fill_between(window, measured, expected, where=(window >= 0) & (measured < expected), interpolate=True, color=ORANGE, alpha=0.18, linewidth=0)
-        for run in oil["measured_by_run"]:
-            ax.plot(window, run, color=BLUE, alpha=0.25, linewidth=1.0)
+        for index, run in enumerate(oil["measured_by_run"]):
+            ax.plot(window, run, color=BLUE, alpha=0.25, linewidth=1.0, label="_" if index else "each run")
         ax.plot(window, expected, color=MUTED, linewidth=2.2, linestyle="--", label="expected from RPM and oil temperature")
-        ax.plot(window, measured, color=BLUE, linewidth=2.8, label="measured")
+        ax.plot(window, measured, color=BLUE, linewidth=2.8, label="average")
         ax.axvline(0, color=MUTED, linewidth=0.8, linestyle=":")
         _label(ax, "brakes bite", (0, 0.12), MUTED, xytext=(-6, 0), textcoords="offset points", ha="right")
         _label(ax, f"{oil['lowest_bar']:.1f} bar, {oil['expected_bar']:.1f} expected", (oil["lowest_at_s"], oil["lowest_bar"]), BLUE, xytext=(8, -20), textcoords="offset points")
         ax.set(xlabel="Time from braking past 0.4 g (s)", ylabel="Oil pressure (bar)", ylim=(0, None), xlim=(window[0], window[-1]))
-        _legend_below(ax)
-        _title(ax, f"Oil pressure collapses in braking ({oil['events']} stops, thin lines = {len(oil['measured_by_run'])} runs)")
+        _legend_below(ax, columns=3)
+        _title(ax, f"Oil Pressure Collapses in Braking Across {oil['events']} Stops and {len(oil['measured_by_run'])} Runs")
         sns.despine(fig)
     return _save(fig, output_path)
 
